@@ -9,7 +9,6 @@
 > other see: ./requirements.txt
 
 ```shell
-
 tqdm
 ultralytics
 ```
@@ -22,7 +21,7 @@ pip install -r requirements.txt -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web
 
 ## use
 
-- model: coco17
+- model: coco17 yolov8s
 
 ```shell
 nose
@@ -46,4 +45,4 @@ right_ankle
 
 ## See
 
--1. CHANGELOG.md
+- 1. CHANGELOG.md

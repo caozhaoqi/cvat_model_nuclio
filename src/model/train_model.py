@@ -3,7 +3,7 @@
 Time:     2025/4/7 18:06
 Author:   ZhaoQi Cao(czq)
 Version:  V 1.0
-File:     train.py
+File:     train_model.py
 date:     2025/4/7.py
 Describe: Write during the python at Tianjin
 GitHub link: https://github.com/caozhaoqi

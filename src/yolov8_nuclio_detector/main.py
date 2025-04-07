@@ -11,7 +11,7 @@ def init_context(context: nuclio_sdk.Context):
     context.logger.info("Initializing YOLOv8 model...")
     # 从函数工作目录加载模型文件 (假设 .pt 文件和 main.py 在同一目录)
     # 或者提供模型的绝对路径（如果在 function.yaml 中挂载了）
-    model_path = "model.pt"
+    model_path = "yolo11n.pt"
     model = YOLO(model_path)
     context.user_data.model = model
     context.logger.info("Model loaded successfully.")
