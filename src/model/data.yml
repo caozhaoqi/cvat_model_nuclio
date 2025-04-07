@@ -1,0 +1,8 @@
+train: /path/to/your/dataset/images/train  # 训练集图片目录的绝对或相对路径
+val: /path/to/your/dataset/images/val    # 验证集图片目录的绝对或相对路径
+
+# number of classes
+nc: 3  # 替换成你的实际类别数量
+
+# class names
+names: ['car', 'person', 'traffic_light'] # 替换成你的类别名称列表，顺序必须与 CVAT 导出时生成的 class_id (0, 1, 2...) 严格对应
