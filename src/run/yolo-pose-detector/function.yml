@@ -32,21 +32,24 @@ spec:
 
     # 安装依赖的命令
     commands:
-      # 更新包列表 (可选，但有时需要)
-      # - apt-get update && apt-get install -y --no-install-recommends some-package
-      # 安装 Python 依赖
-      - apt-get update && apt-get install -y --no-install-recommends libgl1-mesa-glx libglib2.0-0
+      # --- 设置代理环境变量 ---
+      - export http_proxy="http://192.168.10.123:7890" # 替换为你的代理
+      - export https_proxy="http://192.168.10.123:7890" # 替换为你的代理
+      # 可能还需要设置 no_proxy 以避免内部通信走代理 (根据需要调整)
+      # - export no_proxy="localhost,127.0.0.1,.svc,.local"
+      - apt-get update && apt-get install -y --no-install-recommends libgl1-mesa-glx wget curl # 添加 libgl1-mesa-glx
+      # --- 更新 apt (如果需要) ---
+      # 注意：apt 可能也需要代理配置，设置环境变量通常足够，但有时需要额外配置
+      # RUN apt-get update && apt-get install -y wget curl ...
 
-      # 使用清华镜像加速 (如果在中国)
+      # --- 安装 pip 依赖 (pip 会自动使用环境变量) ---
       - pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple ultralytics Pillow opencv-python-headless
-      # - pip install --no-cache-dir ultralytics Pillow opencv-python-headless # 不使用镜像
+      # ... (安装 torch 的命令) ...
 
-      # ！！！重要：安装 PyTorch ！！！
-      # 选择 CPU 或 GPU 版本，并可能需要指定 index-url
-      # CPU 版本示例:
-      - pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
-      # GPU 版本示例 (需要基础镜像支持 CUDA):
-      # - pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118 # (cu118 对应 CUDA 11.8, 请根据你的环境选择)
+      # --- 下载模型文件 (wget 会自动使用环境变量) ---
+      - echo "Ensuring /opt/nuclio directory exists and downloading YOLOv8 Pose model..."
+      - mkdir -p /opt/nuclio && wget https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8s-pose.pt -O /opt/nuclio/yolov8s-pose.pt
+      - echo "Model download complete."
 
   # --- 触发器配置 ---
   triggers:

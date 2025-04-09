@@ -1,6 +1,10 @@
-numpy
+numpy~=1.26.4
 tqdm
-opencv-python
+opencv-python~=4.11.0.86
 mediapipe
-ultralytics
-nuclio_sdk
+ultralytics~=8.3.103
+nuclio_sdk~=0.5.15
+torch~=2.6.0
+pillow~=11.1.0
+requests~=2.32.3
+PyYAML~=6.0.2
