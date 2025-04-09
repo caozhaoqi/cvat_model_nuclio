@@ -1,0 +1,68 @@
+apiVersion: nuclio.io/v1beta1
+kind: Function
+metadata:
+  name: yolov8-pose-estimator
+  namespace: nuclio
+spec:
+  description: "YOLOv8 Pose Estimation using Ultralytics on Nuclio"
+  runtime: python:3.9 # 或者你使用的 Python 版本
+  handler: main:handler # 指向 main.py 中的 handler 函数 # --- 环境变量 (可选，例如配置代理) ---
+  env:
+    - name: HTTP_PROXY
+      value: http://192.168.10.123:7890
+    - name: HTTPS_PROXY
+      value: http://192.168.10.123:7890
+
+  # --- 资源配置 ---
+  resources:
+    limits:
+      # 姿态模型可能需要更多内存，根据你的模型大小调整 (n/s/m/l/x)
+      memory: "6Gi" # 至少 4Gi，建议 6Gi 或更高
+      # 如果使用 GPU，也需要配置 GPU 资源
+      # nvidia.com/gpu: 1
+    requests:
+      memory: "2Gi"
+      # nvidia.com/gpu: 1 # 如果需要请求 GPU
+
+  # --- 构建配置 ---
+  build:
+    # 指定包含 main.py 和 模型文件(yolov8s-pose.pt) 的目录
+    # Nuclio 会将此目录内容复制到 /opt/nuclio/
+    path: . # 假设 main.py 和 yolov8s-pose.pt 在同一目录
+
+    # 安装依赖的命令
+    commands:
+      # 更新包列表 (可选，但有时需要)
+      # - apt-get update && apt-get install -y --no-install-recommends some-package
+      # 安装 Python 依赖
+      - apt-get update && apt-get install -y --no-install-recommends libgl1-mesa-glx libglib2.0-0
+
+      # 使用清华镜像加速 (如果在中国)
+      - pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple ultralytics Pillow opencv-python-headless
+      # - pip install --no-cache-dir ultralytics Pillow opencv-python-headless # 不使用镜像
+
+      # ！！！重要：安装 PyTorch ！！！
+      # 选择 CPU 或 GPU 版本，并可能需要指定 index-url
+      # CPU 版本示例:
+      - pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+      # GPU 版本示例 (需要基础镜像支持 CUDA):
+      # - pip install --no-cache-dir -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118 # (cu118 对应 CUDA 11.8, 请根据你的环境选择)
+
+  # --- 触发器配置 ---
+  triggers:
+    default-http:
+      kind: http
+      port: 8080 # 容器内部监听端口
+      maxWorkers: 1 # 可以根据需要调整 Worker 数量，但要注意资源消耗
+      attributes:
+        # 可以增加 ingress 配置，如果部署在 Kubernetes 上
+        # ingress:
+        #   host: your-function-host.example.com
+        #   paths:
+        #     - /
+        maxRequestBodySize: 16777216 # 16MB，允许上传较大的图片 Base64 编码
+
+  # --- 平台特定配置 (可选) ---
+  # platform:
+  #   attributes:
+  #     mountMode: volume # 如果需要挂载卷来存储模型

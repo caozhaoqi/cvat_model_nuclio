@@ -1,3 +1,11 @@
+"""
+
+pip install ultralytics
+
+
+"""
+
+
 from ultralytics import YOLO
 import torch # 导入 torch 以便检查
 
@@ -12,7 +20,7 @@ if __name__ == '__main__':
     # 开始训练
     try:
         results = model.train(
-            data='/path/to/your/data.yaml',  # ！！替换为你的 data.yaml 路径
+            data='/home/czq2/test_data/data.yaml',  # ！！替换为你的 data.yaml 路径
             epochs=50,                      # 训练轮数
             batch=4,                        # 批大小 (根据CPU和内存调整)
             imgsz=640,                      # 图像尺寸
