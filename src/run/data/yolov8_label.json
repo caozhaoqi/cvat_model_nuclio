@@ -1,0 +1,101 @@
+[
+  {
+    "name": "baseball glove",
+    "attributes": []
+  },
+  {
+    "name": "bench",
+    "attributes": []
+  },
+  {
+    "name": "chair",
+    "attributes": []
+  },
+  {
+    "name": "handbag",
+    "attributes": []
+  },
+  {
+    "name": "potted plant",
+    "attributes": []
+  },
+  {
+    "name": "skateboard",
+    "attributes": []
+  },
+  {
+    "name": "sports ball",
+    "attributes": []
+  },
+  {
+    "name": "surfboard",
+    "attributes": []
+  },
+  {
+    "name": "tennis racket",
+    "attributes": []
+  },
+  {
+    "name": "bus",
+    "id": 17,
+    "color": "#204080",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "car",
+    "id": 18,
+    "color": "#2080c0",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "clock",
+    "id": 19,
+    "color": "#e0c0c0",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "kite",
+    "id": 20,
+    "color": "#204020",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "person",
+    "id": 21,
+    "color": "#c06060",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "stop sign",
+    "id": 22,
+    "color": "#f00080",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "traffic light",
+    "id": 23,
+    "color": "#d0a000",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "train",
+    "id": 24,
+    "color": "#50a080",
+    "type": "any",
+    "attributes": []
+  },
+  {
+    "name": "truck",
+    "id": 25,
+    "color": "#906080",
+    "type": "any",
+    "attributes": []
+  }
+]

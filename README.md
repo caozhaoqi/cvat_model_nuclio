@@ -56,6 +56,35 @@ right_ankle
 //192.168.10.96/shared
 ```
 
+
+## train model
+
+-  虚拟环境搭建
+- 
+```shell
+# 使用 venv (Python 内置)
+python -m venv yolo_cpu_env
+source yolo_cpu_env/bin/activate  # Linux/macOS
+# yolo_cpu_env\Scripts\activate  # Windows
+
+# 或者使用 Conda
+# conda create -n yolo_cpu_env python=3.9
+# conda activate yolo_cpu_env
+
+pip install ultralytics
+
+```
+## 模型验证与使用
+
+```shell
+# 模型验证
+yolo val model=runs/train/exp<N>/weights/best.pt data=/path/to/your/data.yaml device=cpu
+# 模型使用
+yolo predict model=runs/train/exp<N>/weights/best.pt source=/path/to/image.jpg device=cpu
+# 或者对视频进行推理 (CPU上会很慢)
+# yolo predict model=runs/train/exp<N>/weights/best.pt source=/path/to/video.mp4 device=cpu
+```
+
 ## See
 
 - 1. CHANGELOG.md

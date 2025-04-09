@@ -1,38 +1,31 @@
-# -*- coding: utf-8 -*-
-"""
-Time:     2025/4/7 18:06
-Author:   ZhaoQi Cao(czq)
-Version:  V 1.0
-File:     train_model.py
-date:     2025/4/7.py
-Describe: Write during the python at Tianjin
-GitHub link: https://github.com/caozhaoqi
-Blog link: https://caozhaoqi.github.io
-WeChat Official Account: 码间拾遗（Code Snippets）
-Power by macOS on Mac mini m4(2024)
-"""
-
-"""
-获取模型文件:
-训练过程会在 runs/detect/YOUR_RUN_NAME/ 目录下生成结果，包括训练日志、图表以及权重文件。
-最重要的文件是 runs/detect/YOUR_RUN_NAME/weights/best.pt，这是在验证集上表现最好的模型权重文件，也是我们部署时需要的文件。
-# 替换 your-project-name 为你的 Nuclio 项目名
-nuctl deploy --project-name your-project-name --path . --file function.yaml --verbose
-
-"""
 from ultralytics import YOLO
+import torch # 导入 torch 以便检查
 
-# 加载一个预训练模型
-model = YOLO('yolov8s.pt') # 或者 YOLO('yolov8s.yaml') 从头训练
+if __name__ == '__main__':
+    # 检查 PyTorch 是否确实在使用 CPU
+    print(f"PyTorch device: {torch.cuda.is_available() and torch.device('cuda') or torch.device('cpu')}")
 
-# 训练模型
-results = model.train(
-    data='/path/to/your/data.yaml',
-    epochs=100,
-    imgsz=640,
-    batch=16,
-    name='my_custom_detection_sdk'
-)
+    # 加载一个预训练模型 (例如 yolov8n.pt)
+    # 模型文件如果本地没有，首次运行时会自动下载
+    model = YOLO('yolov8n.pt')
 
-# 训练完成后，最佳权重保存在 runs/detect/my_custom_detection_sdk/weights/best.pt
-print(f"Training complete. Best model saved at: {results.save_dir}/weights/best.pt")
+    # 开始训练
+    try:
+        results = model.train(
+            data='/path/to/your/data.yaml',  # ！！替换为你的 data.yaml 路径
+            epochs=50,                      # 训练轮数
+            batch=4,                        # 批大小 (根据CPU和内存调整)
+            imgsz=640,                      # 图像尺寸
+            device='cpu',                   # ！！指定使用 CPU
+            workers=4,                      # 数据加载进程数 (根据CPU核心数调整)
+            # 其他可选参数:
+            # project='runs/train_cpu',     # 自定义保存结果的项目名
+            # name='exp_cpu_run1',          # 自定义本次运行的名称
+            # patience=20,                  # 早停轮数 (如果验证集指标在20轮内没有提升则停止)
+            # lr0=0.01,                     # 初始学习率 (通常用默认值)
+        )
+        print("训练完成！")
+        print(f"结果保存在: {results.save_dir}") # results 对象在 v8 中不直接包含 save_dir，需要从 model 或 trainer 获取，或者直接查找 runs/train 目录
+
+    except Exception as e:
+        print(f"训练过程中发生错误: {e}")
