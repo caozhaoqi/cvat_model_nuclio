@@ -2,8 +2,8 @@
 """
 Time:     2025/4/9 11:41
 Author:   ZhaoQi Cao(czq)
-Version:  V 1.2 (修复 train.txt 路径问题)
-File:     dataset_split.py
+Version:  V 1.3 (支持递归扫描并修复标签查找)
+File:     dataset_split_recursive.py
 date:     2025/4/10
 Describe: Write during the python at Tianjin
 GitHub link: https://github.com/caozhaoqi
@@ -20,7 +20,7 @@ import yaml  # 需要安装 PyYAML: pip install pyyaml
 # --- 配置 ---
 # ！！修改这里为你解压后的 CVAT 导出数据集的根目录！！
 # 使用 Path 对象处理路径
-dataset_root = Path(r'/Users/zg/Downloads/task_13').resolve() # <<--- 修改这里，并确保是绝对路径
+dataset_root = Path(r'/Volumes/shared/标注/标注结果/目标检测标注结果/训练数据集').resolve() # <<--- 修改这里，并确保是绝对路径
 
 # ！！指定你想要创建的新数据集根目录（如果想分开存放）！！
 # 如果设为 None，则在原 dataset_root 下创建 train/valid 目录
@@ -28,9 +28,10 @@ dataset_root = Path(r'/Users/zg/Downloads/task_13').resolve() # <<--- 修改这�
 output_root = dataset_root # <<--- 可以修改为新的路径，例如 Path('./yolov8_dataset').resolve()
 
 # 使用 Path 对象定义源路径
-source_data_dir = dataset_root / 'obj_train_data' # 包含图像和标签的源文件夹
+# source_data_dir 现在代表包含所有数据（可能在子目录中）的根目录
+source_data_dir = dataset_root / 'obj_train_data'
 obj_names_file = dataset_root / 'obj.names'       # 类别名称文件
-train_txt_file = dataset_root / 'train.txt'       # 原始图像列表文件
+train_txt_file = dataset_root / 'train.txt'       # 原始图像列表文件 (如果存在且有效，优先使用)
 
 train_ratio = 0.8  # 训练集比例 (例如 0.8 表示 80%)
 random_seed = 42   # 设置随机种子以保证每次划分结果一致 (可选)
@@ -45,18 +46,33 @@ if not dataset_root.is_dir():
     print(f"错误：数据集根目录不存在: {dataset_root}")
     exit()
 if not source_data_dir.is_dir():
-    print(f"错误：源数据目录不存在: {source_data_dir}")
-    exit()
+    # 如果 obj_train_data 不存在，但 dataset_root 存在，尝试将 dataset_root 作为源
+    print(f"警告：源数据目录 {source_data_dir} 不存在。")
+    print(f"将尝试直接在数据集根目录 {dataset_root} 中递归查找图像和标签...")
+    source_data_dir = dataset_root # 回退到根目录作为扫描源
+    if not source_data_dir.is_dir(): # 再次检查
+        print(f"错误：无法找到有效的数据源目录。")
+        exit()
+
 if not obj_names_file.is_file():
-    print(f"错误：类别文件不存在: {obj_names_file}")
-    exit()
+    # 尝试在 source_data_dir 中查找 obj.names
+    obj_names_file = source_data_dir / 'obj.names'
+    if not obj_names_file.is_file():
+         print(f"错误：在 {dataset_root} 或 {source_data_dir} 中都找不到类别文件 'obj.names'。")
+         exit()
+    else:
+         print(f"在 {source_data_dir} 中找到 obj.names 文件。")
+
 
 image_paths_from_txt = None
-if not train_txt_file.is_file():
-    print(f"警告：原始 train.txt 文件不存在: {train_txt_file}")
-    print("将尝试直接扫描源数据目录中的图像文件...")
+# 检查 train_txt_file 是否仍然在 dataset_root 下 (即使 source_data_dir 变了)
+train_txt_file_check = dataset_root / 'train.txt'
+if not train_txt_file_check.is_file():
+    print(f"警告：原始 train.txt 文件不存在: {train_txt_file_check}")
+    print("将执行递归扫描源数据目录中的图像文件...")
 else:
     # --- 从 train.txt 读取图像路径 ---
+    train_txt_file = train_txt_file_check # 使用找到的文件路径
     try:
         print(f"正在从 {train_txt_file} 读取图像路径...")
         with open(train_txt_file, 'r') as f:
@@ -68,45 +84,47 @@ else:
         processed_raw_paths_count = 0 # 计数器
         for raw_path in raw_paths:
             processed_raw_paths_count += 1
-            # --- 修复逻辑开始 ---
-            # 1. 提取文件名 (例如 'frame_000000.png')
+            # --- 修复逻辑: 提取文件名并在 source_data_dir 查找 ---
             filename = Path(raw_path).name
-            # 2. 构建预期应该存在的路径 (在已知的 source_data_dir 下)
-            #    使用 resolve() 确保是绝对路径
-            expected_path = (source_data_dir / filename).resolve()
-            # --- 修复逻辑结束 ---
-
-            # 3. 验证这个构建出的预期路径是否存在
-            if expected_path.is_file():
-                image_paths_from_txt.append(expected_path) # 添加 *正确且存在的* 路径
+            # 在 source_data_dir 中递归查找该文件
+            # 注意: rglob 可能返回多个同名文件，这里取第一个找到的
+            found_paths = list(source_data_dir.rglob(filename))
+            if found_paths:
+                expected_path = found_paths[0].resolve() # 获取第一个找到的绝对路径
+                if expected_path.is_file():
+                    image_paths_from_txt.append(expected_path)
+                else: # 理论上 rglob 返回的应该是文件，但以防万一
+                     print(f"警告：train.txt 行 '{raw_path}' 找到的路径 '{expected_path}' 不是文件，将跳过。")
             else:
-                # 打印更具体的警告，显示原始行和尝试查找的位置
-                print(f"警告：在 {source_data_dir} 中找不到 train.txt 行 '{raw_path}' 对应的文件 '{filename}' (预期路径: {expected_path})，将跳过。")
+                print(f"警告：在 {source_data_dir} 及其子目录中找不到 train.txt 行 '{raw_path}' 对应的文件 '{filename}'，将跳过。")
+            # --- 结束修复 ---
 
         print(f"从 {train_txt_file} 原始读取 {len(raw_paths)} 行。")
         if not image_paths_from_txt:
-             # 如果修正后仍然没有有效路径，则触发后备扫描
              raise ValueError("train.txt 文件中没有找到任何有效且存在的图像文件。")
         print(f"验证后，有效图像路径数量: {len(image_paths_from_txt)}")
 
     except Exception as e:
         print(f"处理 train.txt 时出错: {e}")
-        print("将尝试直接扫描源数据目录中的图像文件...")
+        print("将执行递归扫描源数据目录中的图像文件...")
         image_paths_from_txt = None
 
-# --- 如果无法从 train.txt 读取或验证失败，则扫描目录 ---
+# --- 如果无法从 train.txt 读取或验证失败，则递归扫描目录 ---
 if image_paths_from_txt is None:
-    print(f"正在扫描目录 {source_data_dir} 中的图像文件...")
-    # 直接使用 source_data_dir (已经是 Path 对象)
-    image_paths_from_dir = list(source_data_dir.glob('*.jpg')) + \
-                           list(source_data_dir.glob('*.png')) + \
-                           list(source_data_dir.glob('*.jpeg'))
+    print(f"正在递归扫描目录 {source_data_dir} 及其子目录中的图像文件...")
+    # 使用 rglob 进行递归查找
+    image_patterns = ['*.jpg', '*.png', '*.jpeg', '*.JPG', '*.PNG', '*.JPEG'] # 包含大小写扩展名
+    image_paths_from_dir = []
+    for pattern in image_patterns:
+        # Path.rglob(pattern) 会递归查找所有匹配的文件
+        image_paths_from_dir.extend(list(source_data_dir.rglob(pattern)))
+
     if not image_paths_from_dir:
-        print(f"错误：在 {source_data_dir} 中未找到任何图像文件。")
+        print(f"错误：在 {source_data_dir} 及其子目录中未找到任何支持的图像文件。")
         exit()
     # 确保路径是绝对路径
     image_paths = [p.resolve() for p in image_paths_from_dir]
-    print(f"在目录中找到 {len(image_paths)} 个图像文件。")
+    print(f"在目录及子目录中共找到 {len(image_paths)} 个图像文件。")
 else:
     # 如果从 train.txt 成功读取并验证了路径，则使用这个列表
     image_paths = image_paths_from_txt
@@ -161,49 +179,53 @@ print(f"划分后训练集图像数: {len(train_image_paths)}")
 print(f"划分后验证集图像数: {len(valid_image_paths)}")
 print("-" * 30)
 
-# --- 复制或移动文件函数 ---
+# --- 复制或移动文件函数 (已修正支持递归查找的标签) ---
 # copy_mode=True 复制文件, copy_mode=False 移动文件
 copy_mode = True # 建议使用复制以保留原始数据
 
 def process_files(source_img_paths, target_img_dir, target_lbl_dir, copy=True):
-    """将源图像和对应的标签文件复制或移动到目标目录"""
+    """将源图像和对应的标签文件复制或移动到目标目录 (支持源文件在子目录)"""
     processed_count = 0
-    for img_path in source_img_paths: # img_path 是 Path 对象
-        # 构建对应的标签文件路径 (.txt)，标签文件在源目录 source_data_dir 下
-        # 使用 img_path.stem 获取不带扩展名的文件名
-        lbl_path = source_data_dir / (img_path.stem + '.txt')
+    skipped_no_label = 0
+    for img_path in source_img_paths: # img_path 是 Path 对象 (绝对路径)
+        # --- 修正：在图像文件所在的目录下查找标签文件 ---
+        lbl_path = img_path.parent / (img_path.stem + '.txt')
+        # --- 结束修正 ---
 
-        # 检查图像和标签文件是否存在
-        # 图像路径 img_path 已经验证过存在
+        # 检查标签文件是否存在
         if lbl_path.is_file():
             # 目标路径
             target_img_path = target_img_dir / img_path.name
             target_lbl_path = target_lbl_dir / lbl_path.name
             try:
                 if copy:
-                    shutil.copy2(str(img_path), str(target_img_path)) # copy2 接收字符串路径
+                    shutil.copy2(str(img_path), str(target_img_path))
                     shutil.copy2(str(lbl_path), str(target_lbl_path))
                 else:
-                    shutil.move(str(img_path), str(target_img_path)) # move 接收字符串路径
+                    # 移动会改变原始数据结构，谨慎使用
+                    shutil.move(str(img_path), str(target_img_path))
                     shutil.move(str(lbl_path), str(target_lbl_path))
                 processed_count += 1
             except Exception as e:
                 print(f"处理文件 {img_path.name} 时出错: {e}")
         else:
-            # 图像文件应该存在，因为我们是从验证过的列表处理的
-            # if not img_path.is_file():
-            #      print(f"警告：找不到图像文件 {img_path}，跳过。")
             print(f"警告：找不到对应的标签文件 {lbl_path}，跳过图像 {img_path.name}。")
-    return processed_count
+            skipped_no_label += 1
+    return processed_count, skipped_no_label # 返回处理和跳过的计数
 
 # --- 执行文件处理 ---
 print(f"正在{'复制' if copy_mode else '移动'}训练集文件...")
-train_processed = process_files(train_image_paths, train_img_dir, train_lbl_dir, copy=copy_mode)
-print(f"成功处理 {train_processed} 个训练集文件对。")
+train_processed, train_skipped = process_files(train_image_paths, train_img_dir, train_lbl_dir, copy=copy_mode)
+print(f"成功处理 {train_processed} 个训练集文件对。跳过 {train_skipped} 个无标签文件的图像。")
 
 print(f"正在{'复制' if copy_mode else '移动'}验证集文件...")
-valid_processed = process_files(valid_image_paths, valid_img_dir, valid_lbl_dir, copy=copy_mode)
-print(f"成功处理 {valid_processed} 个验证集文件对。")
+valid_processed, valid_skipped = process_files(valid_image_paths, valid_img_dir, valid_lbl_dir, copy=copy_mode)
+print(f"成功处理 {valid_processed} 个验证集文件对。跳过 {valid_skipped} 个无标签文件的图像。")
+
+total_processed = train_processed + valid_processed
+total_skipped = train_skipped + valid_skipped
+print(f"\n总计：成功处理 {total_processed} 个文件对，跳过 {total_skipped} 个无标签文件的图像。")
+
 
 # --- 生成 data.yaml 文件 ---
 yaml_path = output_root / 'data.yaml'
@@ -229,5 +251,7 @@ try:
     print(yaml.dump(yaml_data, sort_keys=False, default_flow_style=False))
     print("-" * 30)
     print("数据集划分完成！")
+    if total_skipped > 0:
+        print(f"注意：有 {total_skipped} 个图像因为找不到对应的 .txt 标签文件而被跳过，请检查源数据。")
 except Exception as e:
     print(f"生成 data.yaml 文件时出错: {e}")
