@@ -1,0 +1,38 @@
+apiVersion: nuclio.io/v1beta1
+kind: Function
+metadata:
+  name: yolov8-detector
+  namespace: nuclio # Or your preferred namespace
+  annotations:
+    nuclio.io/project-name: # Add your project name if using Nuclio projects
+spec:
+  description: "YOLOv8 Object Detection Function using model copied during build"
+  runtime: python:3.9 # Ensure this matches the Python version you need
+  handler: main:handler # Points to main.py -> handler function
+
+  # ---- Build Configuration ----
+  build:
+    path: .
+    commands:
+      # Debug Step 1: Search for the 'models_on_host' directory anywhere in the filesystem
+      # This might take a moment during the build.
+      - 'echo "--- Searching for models_on_host directory ---"'
+      - 'find / -type d -name models_on_host -print -quit || echo "models_on_host directory not found"' # -quit stops after first find
+
+      # Debug Step 2: Search for your handler file (main.py) to confirm context location
+      - 'echo "--- Searching for main.py file ---"'
+      - 'find / -type f -name main.py -print -quit || echo "main.py file not found"'
+
+      # --- PAUSE BUILD HERE ---
+      # Analyze the output of the 'find' commands in the build log.
+      # Based on the paths found, you will construct the correct 'cp' command later.
+
+      # Example of what the commands might look like *after* finding the source path:
+      # Assume 'find' outputs '/some/staging/path/models_on_host'
+      # - 'mkdir -p /detect/yolov8'
+      # - 'cp /some/staging/path/models_on_host/* /detect/yolov8/'
+      # - 'pip install ...'
+      # - 'pip install ...'
+
+      # Placeholder pip installs so the YAML is valid, but the focus is on 'find' output first
+      - 'pip install --no-cache-dir Pillow'

@@ -4,6 +4,14 @@
 
 ## introduce
 
+
+## 拷贝模型文件到容器中
+
+```shell
+
+```
+
+
 - lib
 
 > other see: ./requirements.txt
@@ -41,6 +49,11 @@ left_knee
 right_knee
 left_ankle
 right_ankle
+```
+## nas connection url
+
+```shell
+//192.168.10.96/shared
 ```
 
 ## See
