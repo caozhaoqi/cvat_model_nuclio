@@ -2,9 +2,9 @@
 """
 Time:     2025/4/9 11:46
 Author:   ZhaoQi Cao(czq)
-Version:  V 1.0
+Version:  V 1.1 (修复 event.body 处理)
 File:     main.py
-date:     2025/4/9.py
+date:     2025/4/10
 Describe: Write during the python at Tianjin
 GitHub link: https://github.com/caozhaoqi
 Blog link: https://caozhaoqi.github.io
@@ -25,8 +25,15 @@ import torch # Import torch to check device availability
 from ultralytics import YOLO
 
 # Initialize logger
-logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+logger = logging.getLogger(__name__) # Use __name__ for logger best practice
+logger.setLevel(os.environ.get("LOGGING_LEVEL", logging.INFO))
+# Add handler if not already configured by Nuclio/platform
+if not logger.handlers:
+    handler = logging.StreamHandler()
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+    handler.setFormatter(formatter)
+    logger.addHandler(handler)
+
 
 # Global variable to hold the loaded model
 pose_model = None
@@ -46,32 +53,35 @@ def init_context(context):
     # --- 模型路径 ---
     # 假设模型文件 yolov8s-pose.pt 在构建时被复制到了 /opt/nuclio/ 目录下
     # 或者在 function.yaml 的 build.path 指定的目录中
-    # 请确保模型文件存在于预期路径
     model_name = 'yolov8s-pose.pt' # 或者 yolov8n-pose.pt 等其他模型
+    # Nuclio 通常将 build context 放在 /opt/nuclio
     model_path = os.path.join("/opt/nuclio", model_name)
 
     if not os.path.exists(model_path):
-         # 尝试备用路径 (如果使用 build.path: '.')
-         alt_model_path = os.path.join("./", model_name)
+         # 备用检查，以防路径不同
+         alt_model_path = os.path.join("./", model_name) # 当前工作目录通常也是 /opt/nuclio
          if os.path.exists(alt_model_path):
               model_path = alt_model_path
          else:
               context.logger.error(f"Model file not found at {model_path} or {alt_model_path}. Cannot initialize.")
-              # 在实际部署中，可能需要更健壮的错误处理或下载逻辑
               raise RuntimeError(f"Model file {model_name} not found.")
 
     context.logger.info(f"Loading YOLOv8 pose model from: {model_path}")
 
     try:
-        # 加载模型，并指定设备
+        # 加载模型
         pose_model = YOLO(model_path)
-        pose_model.to(device) # 将模型移动到指定设备
-        context.user_data.model = pose_model # 将模型存储在上下文中以便handler访问
-        context.user_data.device = device   # 存储设备信息
+        # 将模型移动到指定设备 (如果需要)
+        # 对于 Ultralytics YOLO，通常在推理时指定 device 参数更常见
+        # pose_model.to(device) # 可以在这里移动，也可以在 handler 中推理时指定
+
+        # 将模型和设备存储在上下文中以便handler访问
+        context.user_data.model = pose_model
+        context.user_data.device = device
         context.logger.info("YOLOv8 Pose model loaded successfully.")
 
     except Exception as e:
-        context.logger.error(f"Failed to load YOLOv8 Pose model: {e}")
+        context.logger.error(f"Failed to load YOLOv8 Pose model: {e}", exc_info=True) # 添加 exc_info 获取 traceback
         raise RuntimeError(f"Model loading failed: {e}")
 
 def handler(context, event):
@@ -95,41 +105,69 @@ def handler(context, event):
 
     # --- 解析输入 ---
     try:
-        # 检查内容类型
-        if not event.content_type or event.content_type != 'application/json':
-            context.logger.error(f"Invalid content type: {event.content_type}")
+        # 检查内容类型是否为 application/json
+        if not event.content_type or 'application/json' not in event.content_type.lower():
+            context.logger.error(f"Invalid content type: {event.content_type}. Expected application/json.")
             return context.Response(body="Bad Request: Content-Type must be application/json",
                                     content_type='text/plain',
                                     status_code=400)
 
-        # 解析 JSON 请求体
-        body = event.body.decode('utf-8')
-        data = json.loads(body)
+        # --- 修复: 处理预解析的字典或原始字节 ---
+        data = None
+        if isinstance(event.body, dict):
+            # 如果 Nuclio/框架 已经解析为字典，直接使用
+            data = event.body
+            context.logger.debug("Event body is already a dict.")
+        elif isinstance(event.body, bytes):
+             # 如果由于某种原因它仍然是字节，则解码并解析 JSON
+             context.logger.debug("Event body is bytes, decoding and loading JSON.")
+             # 使用 event.get_body() 或 event.body.decode()
+             try:
+                 body_str = event.body.decode('utf-8')
+                 data = json.loads(body_str)
+             except UnicodeDecodeError as e:
+                  context.logger.error(f"Failed to decode event body as UTF-8: {e}")
+                  return context.Response(body=f"Bad Request: Cannot decode body as UTF-8 - {e}",
+                                        content_type='text/plain', status_code=400)
+             except json.JSONDecodeError as e:
+                  context.logger.error(f"Failed to parse JSON from decoded body: {e}")
+                  return context.Response(body=f"Bad Request: Invalid JSON format - {e}",
+                                        content_type='text/plain', status_code=400)
+        else:
+             # 处理未知类型
+             context.logger.error(f"Unexpected event body type: {type(event.body)}")
+             return context.Response(body=f"Bad Request: Unexpected body type {type(event.body)}",
+                                     content_type='text/plain',
+                                     status_code=400)
+        # --- 结束修复 ---
 
-        # 检查 'image' 键是否存在
-        if 'image' not in data:
-            context.logger.error("Missing 'image' key in request body.")
-            return context.Response(body="Bad Request: Missing 'image' key in JSON body",
+
+        # 检查解析后的 'data' 是否有效以及 'image' 键是否存在
+        if data is None or 'image' not in data:
+            context.logger.error("Missing or invalid 'image' key in request body.")
+            return context.Response(body="Bad Request: Missing or invalid 'image' key in JSON body",
                                     content_type='text/plain',
                                     status_code=400)
 
         # 解码 Base64 图像
         image_b64 = data['image']
+        if not isinstance(image_b64, str):
+             context.logger.error(f"Value for 'image' key is not a string (type: {type(image_b64)}).")
+             return context.Response(body="Bad Request: Value for 'image' key must be a base64 encoded string.",
+                                     content_type='text/plain', status_code=400)
+
         image_bytes = base64.b64decode(image_b64)
         image = Image.open(io.BytesIO(image_bytes)).convert('RGB') # 确保是RGB格式
 
-    except json.JSONDecodeError as e:
-        context.logger.error(f"Failed to decode JSON body: {e}")
-        return context.Response(body=f"Bad Request: Invalid JSON format - {e}",
-                                content_type='text/plain',
-                                status_code=400)
+    # 从原始 except 块中移除了 JSONDecodeError，因为它在修复逻辑中被更早处理了
     except (base64.binascii.Error, ValueError) as e:
-         context.logger.error(f"Failed to decode base64 image: {e}")
+         context.logger.error(f"Failed to decode base64 image: {e}", exc_info=True)
          return context.Response(body=f"Bad Request: Invalid base64 image data - {e}",
                                  content_type='text/plain',
                                  status_code=400)
     except Exception as e:
-        context.logger.error(f"Error processing input: {e}")
+        # 捕获其他可能的输入处理错误
+        context.logger.error(f"Error processing input: {e}", exc_info=True)
         return context.Response(body=f"Bad Request: Error processing input - {e}",
                                 content_type='text/plain',
                                 status_code=400)
@@ -138,57 +176,81 @@ def handler(context, event):
     try:
         context.logger.info("Performing pose estimation inference...")
         # 在指定设备上运行模型推理
-        results = model(image, device=device) # results 是一个列表
+        # Ultralytics v8 推荐在调用时传递 device
+        results = model(image, device=device, verbose=False) # verbose=False 减少控制台输出
         context.logger.info("Inference complete.")
 
         # --- 格式化输出 ---
         output_data = []
         if results:
-            result = results[0] # 处理第一张（也是唯一一张）图像的结果
-            boxes = result.boxes
-            keypoints = result.keypoints
-            names = result.names # 获取类别名称 {id: name}
+            result = results[0] # results 是列表，通常包含一个 result 对象对应输入图像
+            # 检查是否有检测结果
+            if result.boxes is not None and result.keypoints is not None:
+                boxes = result.boxes
+                keypoints = result.keypoints
+                names = result.names # 获取类别名称 {id: name}
 
-            # 遍历检测到的每个实例
-            for i in range(len(boxes)):
-                box_data = boxes[i]
-                kpt_data = keypoints[i]
+                # 遍历检测到的每个实例
+                for i in range(len(boxes)):
+                    box_data = boxes[i]
+                    # 确保关键点索引有效
+                    if i < len(keypoints):
+                        kpt_data = keypoints[i]
+                    else:
+                        # 如果关键点数量少于边界框数量（理论上不应发生），跳过
+                        context.logger.warning(f"Keypoint data missing for box index {i}. Skipping.")
+                        continue
 
-                # 边界框信息
-                xyxy = box_data.xyxy.cpu().numpy().flatten().tolist()
-                confidence = float(box_data.conf.cpu().numpy())
-                class_id = int(box_data.cls.cpu().numpy())
-                class_name = names.get(class_id, f"unknown_id_{class_id}")
+                    # 边界框信息
+                    # 使用 .data 访问底层 tensor 再进行操作更安全
+                    xyxy_tensor = box_data.xyxy.data.squeeze() # 移除多余维度
+                    conf_tensor = box_data.conf.data.squeeze()
+                    cls_tensor = box_data.cls.data.squeeze()
 
-                # 关键点信息
-                kpt_xy = kpt_data.xy.cpu().numpy().tolist() # [[x1, y1], [x2, y2], ...]
-                kpt_conf = kpt_data.conf.cpu().numpy().tolist() # [[c1], [c2], ...]
+                    xyxy = xyxy_tensor.cpu().numpy().tolist() if xyxy_tensor.numel() > 0 else []
+                    confidence = float(conf_tensor.cpu().numpy()) if conf_tensor.numel() > 0 else 0.0
+                    class_id = int(cls_tensor.cpu().numpy()) if cls_tensor.numel() > 0 else -1
+                    class_name = names.get(class_id, f"unknown_id_{class_id}") if class_id != -1 else "unknown"
 
-                # 组合关键点数据为 [x, y, confidence] 格式
-                formatted_keypoints = []
-                if kpt_xy and kpt_conf: # 确保关键点数据存在
-                    for idx in range(len(kpt_xy)):
-                        try:
+
+                    # 关键点信息
+                    # 使用 .data 访问底层 tensor
+                    kpt_xy_tensor = kpt_data.xy.data.squeeze(0) # 移除可能的批次维度
+                    kpt_conf_tensor = kpt_data.conf.data.squeeze(0) # 移除可能的批次维度
+
+                    kpt_xy = kpt_xy_tensor.cpu().numpy().tolist() if kpt_xy_tensor.numel() > 0 else []
+                    kpt_conf = kpt_conf_tensor.cpu().numpy().tolist() if kpt_conf_tensor.numel() > 0 else []
+
+                    # 组合关键点数据为 [x, y, confidence] 格式
+                    formatted_keypoints = []
+                    if kpt_xy and kpt_conf and len(kpt_xy) == len(kpt_conf): # 确保数据匹配
+                        for idx in range(len(kpt_xy)):
+                             # kpt_conf 可能已经是 [c1, c2,...] 或 [[c1], [c2], ...]
                             conf_val = kpt_conf[idx][0] if isinstance(kpt_conf[idx], (list, tuple)) else kpt_conf[idx]
                             formatted_keypoints.append([
-                                kpt_xy[idx][0], # x
-                                kpt_xy[idx][1], # y
-                                float(conf_val) # confidence
+                                float(kpt_xy[idx][0]), # x
+                                float(kpt_xy[idx][1]), # y
+                                float(conf_val)        # confidence
                             ])
-                        except IndexError:
-                             # 处理可能的索引越界（如果 conf 格式不符合预期）
-                             formatted_keypoints.append([kpt_xy[idx][0], kpt_xy[idx][1], 0.0])
+                    elif kpt_xy: # 如果只有坐标，置信度设为 0
+                         for idx in range(len(kpt_xy)):
+                              formatted_keypoints.append([float(kpt_xy[idx][0]), float(kpt_xy[idx][1]), 0.0])
 
 
-                output_data.append({
-                    "box": xyxy, # [xmin, ymin, xmax, ymax]
-                    "confidence": confidence,
-                    "class_id": class_id,
-                    "class_name": class_name,
-                    "keypoints": formatted_keypoints # [[x, y, conf], ...]
-                })
+                    output_data.append({
+                        "box": xyxy, # [xmin, ymin, xmax, ymax]
+                        "confidence": confidence,
+                        "class_id": class_id,
+                        "class_name": class_name,
+                        "keypoints": formatted_keypoints # [[x, y, conf], ...]
+                    })
+            else:
+                 context.logger.info("No boxes or keypoints detected in the results.")
+        else:
+             context.logger.info("Inference returned empty results.")
 
-        context.logger.info(f"Detected {len(output_data)} instances.")
+
+        context.logger.info(f"Prepared {len(output_data)} instances for response.")
         # 将结果编码为JSON
         response_body = json.dumps(output_data)
         return context.Response(body=response_body,
@@ -196,7 +258,7 @@ def handler(context, event):
                                 status_code=200)
 
     except Exception as e:
-        context.logger.error(f"Error during inference or result processing: {e}", exc_info=True)
+        context.logger.error(f"Error during inference or result processing: {e}", exc_info=True) # 添加 exc_info
         return context.Response(body=f"Internal server error during inference: {e}",
                                 content_type='text/plain',
                                 status_code=500)
