@@ -59,7 +59,7 @@ def init_context(context):
 
     if not os.path.exists(model_path):
          # 备用检查，以防路径不同
-         alt_model_path = os.path.join("./", model_name) # 当前工作目录通常也是 /opt/nuclio
+         alt_model_path = os.path.join("/", model_name) # 当前工作目录通常也是 /opt/nuclio
          if os.path.exists(alt_model_path):
               model_path = alt_model_path
          else:

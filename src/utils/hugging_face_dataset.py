@@ -14,7 +14,7 @@ Power by macOS on Mac mini m4(2024)
 from huggingface_hub import snapshot_download
 import os
 
-dataset_id = "manycore-research/SpatialLM-Testset" # 替换为数据集 ID
+dataset_id = "dylanebert/3d-arena" # 替换为数据集 ID
 local_dir = "./downloaded_" + dataset_id.split('/')[-1] # 指定本地保存目录
 cache_dir = "./hf_cache" # 指定缓存目录 (可选)
 

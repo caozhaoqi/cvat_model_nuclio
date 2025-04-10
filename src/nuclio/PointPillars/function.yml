@@ -1,0 +1,93 @@
+apiVersion: nuclio.io/v1beta1
+kind: Function
+metadata:
+  name: pointpillars-cpu-preannotate
+  namespace: nuclio
+spec:
+  description: "PointPillars CPU inference for 3D Object Detection using MMDetection3D"
+  runtime: python:3.9 # 确保 Python 版本与依赖兼容
+  handler: main:handler
+  # 超时设置可能需要长一些，CPU推理慢
+  eventTimeout: 2m # 例如 2 分钟
+  env:
+    - name: HTTP_PROXY
+      value: http://192.168.10.123:7890
+    - name: HTTPS_PROXY
+      value: http://192.168.10.123:7890
+
+  resources:
+    limits:
+      memory: "8Gi" # 根据实际需要调整，PointPillars 相对轻量，但仍需内存
+      # cpu: "4" # 可以限制 CPU 核数，例如 4 核
+    requests:
+      memory: "4Gi"
+      # cpu: "2"
+
+  build:
+    # 基础镜像：选择一个包含基本构建工具和较新 Python 的镜像
+    # 使用 Ubuntu 20.04 是一个常见的选择，因为它与许多库兼容
+    baseImage: ubuntu:20.04
+
+    # 构建命令 (非常重要且可能需要调试)
+    commands:
+      # 0. 设置 DEBIAN_FRONTEND 避免交互提示
+      - export DEBIAN_FRONTEND=noninteractive
+
+      # 1. 安装基础系统依赖和 Python
+      - apt-get update -y
+      # wget/git 用于获取源码，build-essential 用于编译，python3.9-venv 用于虚拟环境 (可选但推荐)
+      # libgl1-mesa-glx 处理之前遇到的 libGL.so.1 问题 (OpenCV/Pillow 可能需要)
+      # libopenblas-dev liblapack-dev 可能被 numpy/scipy 需要
+      - apt-get install -y --no-install-recommends wget git build-essential python3.9 python3.9-dev python3.9-venv python3-pip libgl1-mesa-glx libopenblas-dev liblapack-dev
+      # 创建 python3 -> python3.9 链接 (如果基础镜像默认不是 3.9)
+      - update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.9 1
+      # 更新 pip
+      - python3 -m pip install --upgrade pip --no-cache-dir
+
+      # --- 设置代理 (如果构建环境需要) ---
+      # - export http_proxy="http://your.proxy:port"
+      # - export https_proxy="http://your.proxy:port"
+      # --- 代理结束 ---
+
+      # 2. 安装 PyTorch CPU 版本 (务必从官网确认兼容版本)
+      #    使用 --no-cache-dir 减少镜像大小
+      #    使用国内镜像加速
+      - pip3 install torch==1.13.1+cpu torchvision==0.14.1+cpu torchaudio==0.13.1 --index-url https://download.pytorch.org/whl/cpu -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --no-cache-dir --trusted-host mirrors.tuna.tsinghua.edu.cn --trusted-host download.pytorch.org
+
+      # 3. 安装 MMEngine, MMCV (CPU), MMDet (版本需与 MMDetection3D 兼容)
+      #    ！！版本号非常重要，请参考你使用的 MMDetection3D 版本的要求！！
+      #    示例版本，可能需要调整:
+      - pip3 install mmengine==0.10.3 -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --no-cache-dir
+      #    安装 CPU 版 MMCV，需要找到对应 PyTorch 版本的 wheel 文件 URL
+      #    访问 https://mmcv.readthedocs.io/en/latest/get_started/installation.html 获取命令
+      #    示例 (PyTorch 1.13, Linux):
+      - pip3 install mmcv==2.0.1 -f https://download.openmmlab.com/mmcv/dist/cpu/torch1.13/index.html -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --no-cache-dir
+      #    安装 MMDet
+      - pip3 install mmdet==3.3.0 -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --no-cache-dir
+
+      # 4. 安装 MMDetection3D (安装特定版本以保证兼容性)
+      #    示例版本，请根据需要调整
+      - pip3 install mmdet3d==1.3.0 -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --no-cache-dir
+
+      # 5. 安装其他 Python 依赖
+      - pip3 install nuclio-sdk==1.12.8 Pillow==10.0.1 psutil==5.9.5 open3d==0.17.0 -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple --no-cache-dir
+
+      # 6. 清理 (可选，减小镜像大小)
+      - apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+    # 指定将构建上下文复制到容器的目标路径
+    # 默认就是 /opt/nuclio，这里明确写出
+    targetDir: /opt/nuclio
+
+    # 将 function.yaml 放入构建上下文中（与 main.py, config, checkpoint 一起）
+    functionSourceCode: "" # 留空，因为代码来自 build.path
+
+  triggers:
+    default-http:
+      kind: http
+      maxWorkers: 1 # CPU 推理通常也不适合高并发
+      port: 8080
+      attributes:
+        maxRequestBodySize: 67108864 # 64MB, 根据你的点云大小调整
+
+  platform: {} # 可以留空
