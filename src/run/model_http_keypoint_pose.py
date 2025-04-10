@@ -23,7 +23,7 @@ from pathlib import Path # 使用 Pathlib 处理路径
 # --- 配置区 ---
 # ！！！修改这里为你部署的姿态估计函数的URL！！！
 DEFAULT_NUCLIO_POSE_URL = "http://192.168.10.158:32772" # <<--- 假设姿态估计部署在此端口，请确认！
-DEFAULT_VIDEO_PATH = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/run/data/1.mp4" # 默认输入视频路径
+DEFAULT_VIDEO_PATH = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/run/data/2.mp4" # 默认输入视频路径
 DEFAULT_OUTPUT_BASE_DIR = "./data/pose_output_combined/" # 保存图像和XML的基础目录
 DEFAULT_FRAME_SKIP = 5  # 默认处理每 N 帧 (1 = 处理所有)
 REQUEST_TIMEOUT = 60  # 等待Nuclio响应的超时时间（秒）

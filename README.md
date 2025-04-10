@@ -365,6 +365,11 @@ sudo mount -t cifs //192.168.10.96/shared /mnt/cvat_nas_data -o credentials=/etc
 czq2@czq2:~$ ls -l /mnt/cvat_nas_data/
 ```
 
+## hugging face dataset multiple file download
+
+##  3d ply point cloud data convert
+
+
 ## See
 
 - 1. CHANGELOG.md
