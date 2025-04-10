@@ -1,0 +1,264 @@
+{
+  "classes": [
+    {
+      "title": "air conditioner",
+      "shape": "cuboid_3d",
+      "color": "#FF6D00",
+      "geometry_config": {}
+    },
+    {
+      "title": "bar",
+      "shape": "cuboid_3d",
+      "color": "#FF00FF",
+      "geometry_config": {}
+    },
+    {
+      "title": "bed",
+      "shape": "cuboid_3d",
+      "color": "#8A2BE2",
+      "geometry_config": {}
+    },
+    {
+      "title": "cabinet",
+      "shape": "cuboid_3d",
+      "color": "#A52A2A",
+      "geometry_config": {}
+    },
+    {
+      "title": "carpet",
+      "shape": "cuboid_3d",
+      "color": "#DEB887",
+      "geometry_config": {}
+    },
+    {
+      "title": "chair",
+      "shape": "cuboid_3d",
+      "color": "#5F9EA0",
+      "geometry_config": {}
+    },
+    {
+      "title": "chandelier",
+      "shape": "cuboid_3d",
+      "color": "#7FFF00",
+      "geometry_config": {}
+    },
+    {
+      "title": "clothes rack",
+      "shape": "cuboid_3d",
+      "color": "#D2691E",
+      "geometry_config": {}
+    },
+    {
+      "title": "coffee table",
+      "shape": "cuboid_3d",
+      "color": "#FF7F50",
+      "geometry_config": {}
+    },
+    {
+      "title": "computer",
+      "shape": "cuboid_3d",
+      "color": "#6495ED",
+      "geometry_config": {}
+    },
+    {
+      "title": "curtain",
+      "shape": "cuboid_3d",
+      "color": "#FFF8DC",
+      "geometry_config": {}
+    },
+     {
+      "title": "decorative cabinet",
+      "shape": "cuboid_3d",
+      "color": "#a67d3d",
+      "geometry_config": {}
+    },
+    {
+      "title": "desk",
+      "shape": "cuboid_3d",
+      "color": "#DC143C",
+      "geometry_config": {}
+    },
+    {
+      "title": "dining table",
+      "shape": "cuboid_3d",
+      "color": "#00FFFF",
+      "geometry_config": {}
+    },
+    {
+      "title": "dresser",
+      "shape": "cuboid_3d",
+      "color": "#00008B",
+      "geometry_config": {}
+    },
+    {
+      "title": "floor-standing lamp",
+      "shape": "cuboid_3d",
+      "color": "#B8860B",
+      "geometry_config": {}
+    },
+    {
+      "title": "gas stove",
+      "shape": "cuboid_3d",
+      "color": "#006400",
+      "geometry_config": {}
+    },
+    {
+      "title": "hand sink",
+      "shape": "cuboid_3d",
+      "color": "#BDB76B",
+      "geometry_config": {}
+    },
+    {
+      "title": "illumination",
+      "shape": "cuboid_3d",
+      "color": "#8B008B",
+      "geometry_config": {}
+    },
+    {
+      "title": "integrated stove",
+      "shape": "cuboid_3d",
+      "color": "#556B2F",
+      "geometry_config": {}
+    },
+    {
+      "title": "micro-wave oven",
+      "shape": "cuboid_3d",
+      "color": "#FF8C00",
+      "geometry_config": {}
+    },
+    {
+      "title": "mirror",
+      "shape": "cuboid_3d",
+      "color": "#9932CC",
+      "geometry_config": {}
+    },
+    {
+      "title": "nightstand",
+      "shape": "cuboid_3d",
+      "color": "#E9967A",
+      "geometry_config": {}
+    },
+    {
+      "title": "painting",
+      "shape": "cuboid_3d",
+      "color": "#8FBC8F",
+      "geometry_config": {}
+    },
+    {
+      "title": "pillow",
+      "shape": "cuboid_3d",
+      "color": "#483D8B",
+      "geometry_config": {}
+    },
+    {
+      "title": "plants",
+      "shape": "cuboid_3d",
+      "color": "#2F4F4F",
+      "geometry_config": {}
+    },
+    {
+      "title": "range hood",
+      "shape": "cuboid_3d",
+      "color": "#00CED1",
+      "geometry_config": {}
+    },
+    {
+      "title": "refrigerator",
+      "shape": "cuboid_3d",
+      "color": "#9400D3",
+      "geometry_config": {}
+    },
+    {
+      "title": "screen",
+      "shape": "cuboid_3d",
+      "color": "#FF1493",
+      "geometry_config": {}
+    },
+     {
+      "title": "shower",
+      "shape": "cuboid_3d",
+      "color": "#6B8E23",
+      "geometry_config": {}
+    },
+     {
+      "title": "shower room", // 淋浴房 (如果需要)
+      "shape": "cuboid_3d",
+      "color": "#FFD700",
+      "geometry_config": {}
+    },
+    {
+      "title": "side table", // 边桌
+      "shape": "cuboid_3d",
+      "color": "#DAA520",
+      "geometry_config": {}
+    },
+    {
+      "title": "sink", // 水槽
+      "shape": "cuboid_3d",
+      "color": "#CD5C5C",
+      "geometry_config": {}
+    },
+    {
+      "title": "sofa", // 沙发 (合并了 combination sofa)
+      "shape": "cuboid_3d",
+      "color": "#F08080",
+      "geometry_config": {}
+    },
+    {
+      "title": "stove", // 炉子 (合并了 integrated stove, gas stove?)
+      "shape": "cuboid_3d",
+      "color": "#ADD8E6",
+      "geometry_config": {}
+    },
+    {
+      "title": "toilet", // 厕所/马桶 (如果需要)
+      "shape": "cuboid_3d",
+      "color": "#90EE90",
+      "geometry_config": {}
+    },
+    {
+      "title": "tub", // 浴缸
+      "shape": "cuboid_3d",
+      "color": "#D3D3D3",
+      "geometry_config": {}
+    },
+    {
+      "title": "tv", // 电视
+      "shape": "cuboid_3d",
+      "color": "#FFB6C1",
+      "geometry_config": {}
+    },
+    {
+      "title": "tv cabinet", // 电视柜
+      "shape": "cuboid_3d",
+      "color": "#FFA07A",
+      "geometry_config": {}
+    },
+     {
+      "title": "wall cabinet", // 单独列出壁柜（如果你不想合并）
+      "shape": "cuboid_3d",
+      "color": "#a63d7d",
+      "geometry_config": {}
+    },
+    {
+      "title": "wall decoration", // 墙壁装饰 (如果需要)
+      "shape": "cuboid_3d", // 或 polygon
+      "color": "#20B2AA",
+      "geometry_config": {}
+    },
+    {
+      "title": "wardrobe", // 衣柜
+      "shape": "cuboid_3d",
+      "color": "#87CEFA",
+      "geometry_config": {}
+    },
+    {
+      "title": "washing machine", // 洗衣机
+      "shape": "cuboid_3d",
+      "color": "#778899",
+      "geometry_config": {}
+    }
+  ],
+  "projectType": "point_clouds", // 指明项目类型
+  "tags": [] // 标签 Tag，这里为空
+}
