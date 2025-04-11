@@ -1,0 +1,27 @@
+# Dataset configuration for YOLOv8-Pose (Human Pose Estimation)
+
+# --- IMPORTANT: Use forward slashes '/' even on Windows ---
+
+# Absolute path to the root dataset directory (Recommended)
+path: C:/Users/DELL/Desktop/my_pose_dataset
+
+# Paths relative to 'path' for image directories
+train: images/train  # e.g., C:/Users/DELL/Desktop/my_pose_dataset/images/train
+val: images/valid      # e.g., C:/Users/DELL/Desktop/my_pose_dataset/images/val
+# test: images/test  # Optional: Uncomment and provide path if you have a test set
+
+# --- Class Information ---
+
+# Number of *object* classes you are detecting poses for.
+# For human pose estimation, this is typically 1 (the 'person' class).
+nc: 1
+
+# Names of the *object* classes. The order corresponds to the class_index in your label files (starting from 0).
+# Even though you are detecting keypoints, the 'names' list defines the object category.
+names:
+  - person
+
+# --- Keypoint Information (Handled by the Model and Labels, NOT defined here) ---
+# The number of keypoints and their order (e.g., COCO's 17 keypoints: nose, eyes, ears, shoulders...)
+# is inherent to the specific YOLOv8-Pose model architecture (e.g., yolov8s-pose.pt)
+# and the format of your .txt label files. You do NOT list keypoints in data.yaml.
