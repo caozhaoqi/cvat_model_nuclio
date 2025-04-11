@@ -53,7 +53,7 @@ def init_context(context):
     # --- 模型路径 ---
     # 假设模型文件 yolov8s-pose.pt 在构建时被复制到了 /opt/nuclio/ 目录下
     # 或者在 function.yaml 的 build.path 指定的目录中
-    model_name = 'yolov8s-pose.pt' # 或者 yolov8n-pose.pt 等其他模型
+    model_name = 'yolov8x-pose.pt' # 或者 yolov8n-pose.pt 等其他模型
     # Nuclio 通常将 build context 放在 /opt/nuclio
     model_path = os.path.join("/opt/nuclio", model_name)
 

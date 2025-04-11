@@ -1,7 +1,7 @@
 apiVersion: nuclio.io/v1beta1
 kind: Function
 metadata:
-  name: yolov8-pose-estimator
+  name: yolov8-posex-estimator
   namespace: nuclio
 spec:
   description: "YOLOv8 Pose Estimation using Ultralytics on Nuclio"
@@ -48,7 +48,7 @@ spec:
 
       # --- 下载模型文件 (wget 会自动使用环境变量) ---
       - echo "Ensuring /opt/nuclio directory exists and downloading YOLOv8 Pose model..."
-      - mkdir -p /opt/nuclio && wget https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8s-pose.pt -O /opt/nuclio/yolov8s-pose.pt
+      - mkdir -p /opt/nuclio && wget https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8x-pose.pt -O /opt/nuclio/yolov8x-pose.pt
       - echo "Model download complete."
 
   # --- 触发器配置 ---

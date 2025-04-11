@@ -55,7 +55,7 @@ import traceback # For detailed error printing
 DATA_YAML_PATH = r'C:\Users\DELL\Desktop\test_data\test_data\data.yaml' # <-- !!! UPDATE THIS PATH !!!
 
 # --- Model Configuration ---
-MODEL_TO_LOAD = 'yolov8s-pose.pt' # Model variant (n, s, m, l, x) + task (-pose)
+MODEL_TO_LOAD = 'yolov8x-pose.pt' # Model variant (n, s, m, l, x) + task (-pose)
 
 # --- Training Hyperparameters ---
 NUM_EPOCHS = 100            # Number of training epochs
@@ -71,7 +71,7 @@ PATIENCE = 20               # Early stopping patience (epochs with no improvemen
 
 # --- Output Configuration ---
 PROJECT_NAME = 'runs/train_pose'   # Base directory to save results
-RUN_NAME = 'exp_pose_yolov8s'      # Specific name for this training run (experiment)
+RUN_NAME = 'exp_pose_yolov8x'      # Specific name for this training run (experiment)
 CACHE_DATA = False          # Cache dataset images to RAM/disk (True = faster if enough RAM/fast disk, False = safer)
 
 # ==============================================
