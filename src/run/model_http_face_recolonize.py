@@ -23,7 +23,7 @@ import xml.etree.ElementTree as ET
 from xml.dom import minidom # 用于美化打印XML
 
 # --- 配置区 ---
-VIDEO_PATH = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/run/data/1.mp4"  # <<<--- 修改这里: 你的视频文件的完整路径
+VIDEO_PATH = "/Users/zg/Downloads/a4d20bb4d7a78d2f050242572738714f.mov"  # <<<--- 修改这里: 你的视频文件的完整路径
 NUCLIO_FUNCTION_URL = "http://192.168.10.158:32774" # YOLOv8检测器的端口
 OUTPUT_DIR = "./data/"  # 输出XML文件的目录
 LOG_FILE = "./logs/video_processing_cvat_images_cn.log"  # 日志文件名
