@@ -11,9 +11,11 @@ spec:
   build:
     # 在构建函数镜像时执行的命令
     commands:
-      - "apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 --no-install-recommends && rm -rf /var/lib/apt/lists/*"
+      - export http_proxy="http://192.168.10.123:7890" # 替换为你的代理
+      - export https_proxy="http://192.168.10.123:7890" # 替换为你的代理
+      - apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 --no-install-recommends
       # 安装必要的库，使用 --no-cache-dir 减少镜像大小
-      - "pip install --no-cache-dir ultralytics opencv-python-headless numpy -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+      - pip install --no-cache-dir ultralytics opencv-python-headless numpy -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
       # opencv-python-headless 比 opencv-python 更小，通常足够推理使用yolov8x-seg
       - echo "Ensuring /opt/nuclio directory exists and downloading YOLOv8 Pose model..."
       - mkdir -p /opt/nuclio && wget https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8x-seg.pt -O /opt/nuclio/yolov8x-seg.pt
