@@ -369,11 +369,35 @@ czq2@czq2:~$ ls -l /mnt/cvat_nas_data/
 
 ##  3d ply point cloud data convert
 
+```shell
+python ply_convert.py -s input_dir -o output_dir
+```
 
 ## benchmark
 
+- default
+
 ```shell
 yolo benchmark model=best.pt imgsz=640 half=False device=0
+```
+
+- self
+
+```shell
+yolo val task=pose model=best.pt data=/Users/mac5/Desktop/model_train/ykk_keypoint_1/data.yaml device=cpu imgsz=640
+```
+
+### export model
+
+```shell
+# 如果虚拟环境没激活，先激活
+# source .venv/bin/activate
+
+# 安装需要的库
+pip install onnx onnxruntime openvino-dev coremltools tensorflow
+
+# 然后再重新运行 benchmark 或者使用 export 命令单独导出
+yolo export model=best.pt format=onnx imgsz=640 half=False device=cpu # 例如导出为 ONNX
 ```
 
 ## See
