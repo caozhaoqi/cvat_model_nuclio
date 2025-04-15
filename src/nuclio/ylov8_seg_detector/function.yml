@@ -1,0 +1,55 @@
+apiVersion: "nuclio.io/v1beta1"
+kind: "Function"
+metadata:
+  name: yolov8-segmentation
+  namespace: "nuclio" # 通常是 'nuclio'，取决于你的部署
+spec:
+  description: "YOLOv8 Instance Segmentation using Nuclio"
+  runtime: "python:3.9" # 选择合适的 Python 版本
+  handler: "main:handler" # 指定处理函数为 main.py 文件中的 handler 函数
+
+  build:
+    # 在构建函数镜像时执行的命令
+    commands:
+      - "apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 --no-install-recommends && rm -rf /var/lib/apt/lists/*"
+      # 安装必要的库，使用 --no-cache-dir 减少镜像大小
+      - "pip install --no-cache-dir ultralytics opencv-python-headless numpy -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+      # opencv-python-headless 比 opencv-python 更小，通常足够推理使用yolov8x-seg
+      - echo "Ensuring /opt/nuclio directory exists and downloading YOLOv8 Pose model..."
+      - mkdir -p /opt/nuclio && wget https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8x-seg.pt -O /opt/nuclio/yolov8x-seg.pt
+      - echo "Model download complete."
+
+  triggers:
+    # 定义 HTTP 触发器
+    httpTrigger:
+      kind: "http"
+      # worker 数可以根据需要调整，影响并发处理能力
+      # 如果使用 GPU，通常设置为 1 或少量几个
+      maxWorkers: 2 # 可以根据 CPU 核数或 GPU 情况调整
+
+  # --- GPU 配置 (如果需要使用 GPU) ---
+  # 取消下面的注释并确保你的 Nuclio 集群支持 GPU
+  # resources:
+  #   limits:
+  #     nvidia.com/gpu: 1 # 请求一个 GPU 资源
+
+  # --- 可选: 挂载模型文件 ---
+  # 推荐将模型文件挂载进去，而不是打包到镜像里，方便更新模型
+  # 这里假设模型在宿主机的 /path/to/models/ 目录下
+  # volumes:
+  #  - volume:
+  #      hostPath:
+  #        path: "/path/to/models/" # 宿主机模型目录
+  #    volumeMount:
+  #      name: "models-vol"
+  #      mountPath: "/opt/nuclio/models" # 挂载到容器内的路径
+
+  # --- 可选: 环境变量指定模型路径 ---
+  # env:
+  #  - name: MODEL_PATH
+  #    value: "/opt/nuclio/models/yolov8x-seg.pt" # 如果使用挂载卷
+    # value: "yolov8s-seg.pt" # 如果模型和代码在一起（打包进镜像）
+
+  # --- 性能调优相关 (可选) ---
+  # minReplicas: 1 # 至少保持一个实例运行，减少冷启动时间
+  # maxReplicas: 5 # 最大扩展实例数
