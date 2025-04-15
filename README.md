@@ -370,6 +370,12 @@ czq2@czq2:~$ ls -l /mnt/cvat_nas_data/
 ##  3d ply point cloud data convert
 
 
+## benchmark
+
+```shell
+yolo benchmark model=best.pt imgsz=640 half=False device=0
+```
+
 ## See
 
 - 1. CHANGELOG.md

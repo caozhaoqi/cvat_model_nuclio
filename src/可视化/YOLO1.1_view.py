@@ -8,7 +8,7 @@ import cv2
 import os
 import logging
 from datetime import datetime
-import chardet
+# import chardet
 import cv2
 import numpy as np
 from PIL import ImageFont, ImageDraw, Image  # 添加Pillow依赖
