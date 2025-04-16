@@ -1,0 +1,50 @@
+# function.yaml (CPU 推理, 模型通过 COPY 包含在镜像中 - 适配 Chat-UniVi main.py)
+apiVersion: "nuclio.io/v1beta1"
+kind: "Function"
+metadata:
+  name: chat-univi-cpu
+  namespace: "nuclio"
+spec:
+  description: "Chat-UniVi Multimodal Model Inference on CPU (Model Baked In)"
+  runtime: "python:3.10" # 推荐 Python 3.10+
+  handler: "main:handler"
+
+  build:
+    path: ./ # 构建上下文 (需要包含 main.py, function.yaml, ChatUniVi/ 目录, chat_univi_model_files/)
+
+    commands:
+      # 1. 安装系统依赖 (可能需要 git, ffmpeg 等，根据 decord 和其他库需求)
+      - apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 git ffmpeg --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
+      # 2. 安装 Python 依赖 (!!! 必须根据 Chat-UniVi 要求精确调整 !!!)
+      - pip install --no-cache-dir \
+          torch==2.1.0 torchvision==0.16.0 torchaudio==2.1.0 --index-url https://download.pytorch.org/whl/cpu \
+          transformers==4.38.2 \
+          sentencepiece==0.1.99 \
+          Pillow==10.1.0 \
+          accelerate==0.27.2 \
+          decord==0.6.0 \
+          -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
+
+    # 指定将构建上下文复制到容器的目标路径
+    # 默认就是 /opt/nuclio，这里明确写出
+    targetDir: /opt/nuclio
+
+    # 将 function.yaml 放入构建上下文中（与 main.py, config, checkpoint 一起）
+    functionSourceCode: "" # 留空，因为代码来自 build.path
+
+  triggers:
+    httpTrigger:
+      kind: "http"
+      maxWorkers: 1
+      # workerTimeout: 300s # 强烈建议设置长超时
+
+  resources:
+    requests:
+      memory: "8Gi" # 增加内存请求
+      cpu: "500m"
+    limits:
+      memory: "16Gi" # 大幅增加内存上限，根据实际需要调整
+      cpu: "4" # 允许使用更多 CPU 核心
+
+  # minReplicas: 1 # 考虑设置为 1 避免模型重复加载

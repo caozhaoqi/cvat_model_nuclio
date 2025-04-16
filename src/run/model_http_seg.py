@@ -39,7 +39,21 @@ MASK_ALPHA = 0.4 # 分割掩码的透明度
 
 # *** 重要: 定义你的模型可能输出的所有类别标签 ***
 # *** Update this set with ALL possible class names your model can output ***
-ALL_POSSIBLE_LABELS = {'person', 'car', 'dog', 'cat', 'chair', 'table', 'tennis racket'} # <-- !!! 修改这里 !!!
+# *** 重要: 定义你的模型可能输出的所有类别标签 ***
+# *** Update this set with ALL possible class names your model can output ***
+ALL_POSSIBLE_LABELS = {"person", "bicycle", "car", "motorcycle", "airplane", "bus", "train", "truck",
+    "boat", "traffic light", "fire hydrant", "stop sign", "parking meter", "bench",
+    "bird", "cat", "dog", "horse", "sheep", "cow", "elephant", "bear", "zebra",
+    "giraffe", "backpack", "umbrella", "handbag", "tie", "suitcase", "frisbee",
+    "skis", "snowboard", "sports ball", "kite", "baseball bat", "baseball glove",
+    "skateboard", "surfboard", "tennis racket", "bottle", "wine glass", "cup",
+    "fork", "knife", "spoon", "bowl", "banana", "apple", "sandwich", "orange",
+    "broccoli", "carrot", "hot dog", "pizza", "donut", "cake", "chair", "couch",
+    "potted plant", "bed", "dining table", "toilet", "tv", "laptop", "mouse",
+    "remote", "keyboard", "cell phone", "microwave", "oven", "toaster", "sink",
+    "refrigerator", "book", "clock", "vase", "scissors", "teddy bear",
+    "hair drier", "toothbrush"} # <-- !!! 修改这里 !!!
+
 
 # 创建日志和输出目录
 os.makedirs('./logs/', exist_ok=True)
@@ -63,12 +77,30 @@ logging.basicConfig(
 
 # --- 颜色列表 (用于绘图) ---
 COLOR_LIST_BGR = [
+    # 原有19种颜色（保持不变）
     (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (0, 255, 255),
     (255, 0, 255), (192, 192, 192), (128, 0, 0), (0, 128, 0), (0, 0, 128),
     (128, 128, 0), (0, 128, 128), (128, 0, 128), (255, 128, 0), (0, 255, 128),
-    (128, 255, 0), (255, 0, 128), (0, 128, 255), (128, 0, 255)
-]
+    (128, 255, 0), (255, 0, 128), (0, 128, 255), (128, 0, 255),
 
+    # 新增61种颜色（不含纯黑/纯白）
+    (255, 165, 0), (75, 0, 130), (138, 43, 226), (147, 112, 219),
+    (72, 61, 139), (123, 104, 238), (106, 90, 205), (176, 196, 222),
+    (230, 230, 250), (255, 160, 122), (255, 192, 203), (255, 20, 147),
+    (219, 112, 147), (199, 21, 133), (255, 105, 180), (255, 228, 225),  # 修改了接近纯白的颜色
+    (139, 69, 19), (160, 82, 45), (210, 180, 140), (244, 164, 96),
+    (188, 143, 143), (255, 215, 0), (218, 165, 32), (184, 134, 11),
+    (205, 133, 63), (210, 105, 30), (139, 137, 112), (85, 107, 47),
+    (107, 142, 35), (154, 205, 50), (50, 205, 50), (144, 238, 144),
+    (152, 251, 152), (143, 188, 143), (0, 100, 0), (0, 250, 154),
+    (46, 139, 87), (102, 205, 170), (32, 178, 170), (64, 224, 208),
+    (72, 209, 204), (175, 238, 238), (127, 255, 212), (0, 255, 127),
+    (0, 139, 139), (95, 158, 160), (70, 130, 180), (100, 149, 237),
+    (30, 144, 255), (135, 206, 235), (135, 206, 250), (25, 25, 120),  # 加深接近纯黑的颜色
+    (65, 105, 225), (0, 191, 255), (173, 216, 230), (240, 248, 245),  # 调整接近纯白的颜色
+    (248, 248, 240), (245, 245, 240), (220, 220, 220), (211, 211, 211),
+    (169, 169, 169), (128, 128, 128), (105, 105, 105), (20, 20, 20)  # 用深灰替代纯黑
+]
 def get_color(index):
     """获取一个颜色用于绘制"""
     # 确保索引有效，或者使用哈希等方法为标签分配固定颜色
