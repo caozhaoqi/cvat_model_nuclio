@@ -1,23 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Time:     2025/4/15 16:34
-Author:   ZhaoQi Cao(czq)
-Version:  V 1.0
-File:     model_http_seg.py
-date:     2025/4/15.py
-Describe: Write during the python at Tianjin
-GitHub link: https://github.com/caozhaoqi
-Blog link: https://caozhaoqi.github.io
-WeChat Official Account: 码间拾遗（Code Snippets）
-Power by macOS on Mac mini m4(2024)
-"""
-# -*- coding: utf-8 -*-
-"""
-Time:     2025/4/10 (Adaptation Date)
+Time:     2025/4/16 (Modified for better CVAT compatibility)
 Author:   ZhaoQi Cao(czq) - Adapted for Instance Segmentation
-Version:  V 1.0 (中文) (视频实例分割测试 - 输出XML和带标注的视频)
-File:     test_nuclio_segmentation_video.py # 重命名
-Describe: 用于测试部署在Nuclio上的YOLOv8实例分割函数 (处理视频输入, 保存XML和带标注的视频)
+Version:  V 1.1 (中文) (视频实例分割测试 - 优化XML输出)
+File:     model_http_seg.py # Or your preferred name
+Describe: 用于测试部署在Nuclio上的YOLOv8实例分割函数 (处理视频输入, 保存更兼容CVAT的XML和带标注的视频)
 """
 import cv2
 import base64
@@ -50,6 +37,10 @@ DRAW_MASK = True # 是否绘制分割掩码
 DRAW_LABEL = True # 是否绘制类别和置信度标签
 MASK_ALPHA = 0.4 # 分割掩码的透明度
 
+# *** 重要: 定义你的模型可能输出的所有类别标签 ***
+# *** Update this set with ALL possible class names your model can output ***
+ALL_POSSIBLE_LABELS = {'person', 'car', 'dog', 'cat', 'chair', 'table', 'tennis racket'} # <-- !!! 修改这里 !!!
+
 # 创建日志和输出目录
 os.makedirs('./logs/', exist_ok=True)
 output_base_dir = Path(DEFAULT_OUTPUT_BASE_DIR)
@@ -71,15 +62,21 @@ logging.basicConfig(
 )
 
 # --- 颜色列表 (用于绘图) ---
-# 你可以定义一个更长的颜色列表或使用随机颜色
 COLOR_LIST_BGR = [
     (255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 255, 0), (0, 255, 255),
-    (255, 0, 255), (192, 192, 192), (128, 0, 0), (0, 128, 0), (0, 0, 128)
+    (255, 0, 255), (192, 192, 192), (128, 0, 0), (0, 128, 0), (0, 0, 128),
+    (128, 128, 0), (0, 128, 128), (128, 0, 128), (255, 128, 0), (0, 255, 128),
+    (128, 255, 0), (255, 0, 128), (0, 128, 255), (128, 0, 255)
 ]
 
 def get_color(index):
     """获取一个颜色用于绘制"""
+    # 确保索引有效，或者使用哈希等方法为标签分配固定颜色
     return COLOR_LIST_BGR[index % len(COLOR_LIST_BGR)]
+
+def bgr_to_hex(bgr_color):
+    """将 BGR 元组转换为 Hex 颜色字符串"""
+    return '#{:02x}{:02x}{:02x}'.format(bgr_color[2], bgr_color[1], bgr_color[0])
 
 # --- 辅助函数 (encode_frame_to_base64, call_nuclio_segmentor, pretty_print_xml) ---
 def encode_frame_to_base64(frame):
@@ -119,10 +116,9 @@ def call_nuclio_segmentor(base64_image_string, nuclio_url, frame_number):
                             'confidence' in instance and isinstance(instance['confidence'], (float, int)) and
                             'class_name' in instance and isinstance(instance['class_name'], str) and
                             'mask_polygon_normalized' in instance and isinstance(instance['mask_polygon_normalized'], list)):
-                            # 可选：进一步验证 mask_polygon_normalized 内部结构
                             valid_results.append(instance)
                         else:
-                            logging.warning(f"帧 {frame_number}: 跳过无效或格式不正确的实例: {str(instance)[:200]}...") # 打印部分内容避免过长日志
+                            logging.warning(f"帧 {frame_number}: 跳过无效或格式不正确的实例: {str(instance)[:200]}...")
                     return valid_results
                 else:
                     logging.error(f"帧 {frame_number}: Nuclio 响应不是列表。类型: {type(results)}, 响应: {str(response.text)[:200]}...")
@@ -148,50 +144,50 @@ def pretty_print_xml(elem):
     try:
         rough_string = ET.tostring(elem, 'utf-8')
         reparsed = minidom.parseString(rough_string)
-        # 移除空行
         pretty_xml = '\n'.join([line for line in reparsed.toprettyxml(indent="  ", encoding="utf-8").decode('utf-8').split('\n') if line.strip()])
         return pretty_xml
     except Exception as e:
         logging.error(f"XML美化打印出错: {e}")
-        # 提供一个基础的回退格式化
         try:
             ET.indent(elem, space="  ")
             return ET.tostring(elem, encoding='unicode')
-        except Exception: # 如果连 ET.indent 都失败
-             return ET.tostring(elem, encoding='unicode') # 返回原始格式
+        except Exception:
+             return ET.tostring(elem, encoding='unicode')
 
 
-# --- 新增: 绘图函数 (用于实例分割) ---
+# --- 绘图函数 (用于实例分割) ---
 def draw_segmentation(frame, detections, conf_threshold):
     """在帧上绘制实例分割结果 (边界框、掩码、标签)。"""
     h, w, _ = frame.shape
-    annotated_frame = frame.copy() # 用于绘制的副本
-    overlay = frame.copy() # 用于绘制透明掩码的图层
-
+    annotated_frame = frame.copy()
+    overlay = frame.copy()
     instance_count = 0
+    processed_labels = set() # 用于分配颜色
+
     for i, det in enumerate(detections):
         confidence = det.get('confidence', 0)
         if confidence < conf_threshold:
             continue
 
-        box_norm = det.get('box_normalized') # [x1, y1, x2, y2] normalized
-        mask_poly_norm = det.get('mask_polygon_normalized') # [[x1, y1], [x2, y2], ...] normalized
+        box_norm = det.get('box_normalized')
+        mask_poly_norm = det.get('mask_polygon_normalized')
         label = det.get('class_name', 'unknown')
         label_text = f"{label}: {confidence:.2f}"
 
-        color = get_color(i) # 为每个实例获取颜色
+        # 为标签分配颜色 (尽量保持一致)
+        if label not in processed_labels:
+            processed_labels.add(label)
+        color_index = list(sorted(processed_labels)).index(label) # 基于已处理标签的顺序获取索引
+        color = get_color(color_index)
 
         # --- 绘制掩码 ---
         if DRAW_MASK and mask_poly_norm:
             try:
-                # 将归一化多边形点转换为像素坐标
                 mask_points_px = np.array(mask_poly_norm) * np.array([w, h])
                 mask_points_px = mask_points_px.astype(np.int32)
-                # 绘制填充的多边形到 overlay 层
                 cv2.fillPoly(overlay, [mask_points_px], color)
             except Exception as e:
                 logging.warning(f"绘制掩码时出错 (实例 {i}): {e}. Mask data: {str(mask_poly_norm)[:100]}")
-
 
         # --- 绘制边界框 ---
         if DRAW_BOX and box_norm:
@@ -199,42 +195,33 @@ def draw_segmentation(frame, detections, conf_threshold):
                 x1, y1, x2, y2 = box_norm
                 pt1 = (int(x1 * w), int(y1 * h))
                 pt2 = (int(x2 * w), int(y2 * h))
-                cv2.rectangle(annotated_frame, pt1, pt2, color, 2) # 绘制矩形框
+                cv2.rectangle(annotated_frame, pt1, pt2, color, 2)
             except Exception as e:
                 logging.warning(f"绘制边界框时出错 (实例 {i}): {e}. Box data: {box_norm}")
 
         # --- 绘制标签 ---
-        if DRAW_LABEL and box_norm: # 使用框的位置来放置标签
+        if DRAW_LABEL and box_norm:
              try:
                 x1, y1 = int(box_norm[0] * w), int(box_norm[1] * h)
-                # 计算文本大小以创建背景
                 (text_width, text_height), baseline = cv2.getTextSize(label_text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
-                # 标签位置 (框的左上角上方)
-                label_origin = (x1, max(0, y1 - text_height - baseline // 2)) # 确保不超出顶部
-                # 绘制文本背景矩形
-                cv2.rectangle(annotated_frame,
-                              label_origin,
-                              (label_origin[0] + text_width, label_origin[1] + text_height + baseline),
-                              color, -1) # -1 表示填充
-                # 绘制文本 (使用对比色，例如白色)
-                cv2.putText(annotated_frame, label_text,
-                            (label_origin[0], label_origin[1] + text_height + baseline // 2),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+                label_origin = (x1, max(0, y1 - text_height - baseline // 2))
+                cv2.rectangle(annotated_frame, label_origin, (label_origin[0] + text_width, label_origin[1] + text_height + baseline), color, -1)
+                cv2.putText(annotated_frame, label_text, (label_origin[0], label_origin[1] + text_height + baseline // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
              except Exception as e:
                  logging.warning(f"绘制标签时出错 (实例 {i}): {e}. Label: {label_text}")
 
         instance_count += 1
 
     # --- 合并掩码图层 ---
-    if instance_count > 0: # 只有在绘制了至少一个掩码时才合并
+    if instance_count > 0:
         cv2.addWeighted(overlay, MASK_ALPHA, annotated_frame, 1 - MASK_ALPHA, 0, annotated_frame)
 
     return annotated_frame
 
 
-# --- XML 生成函数 (用于实例分割, CVAT 多边形格式) ---
+# --- XML 生成函数 (修改后) ---
 def save_results_to_cvat_polygon_xml(all_results, xml_output_path, video_filename, frame_width, frame_height, total_processed_frames, original_total_frames, conf_threshold):
-    """将实例分割结果保存为类似 CVAT 手动标注的多边形格式 XML"""
+    """将实例分割结果保存为更兼容 CVAT 的多边形格式 XML"""
     logging.info(f"正在为 {total_processed_frames} 个处理过的帧构建 CVAT 多边形 XML...")
     root = ET.Element("annotations")
     ET.SubElement(root, "version").text = "1.1"
@@ -242,44 +229,47 @@ def save_results_to_cvat_polygon_xml(all_results, xml_output_path, video_filenam
     # --- Meta ---
     meta = ET.SubElement(root, "meta")
     task = ET.SubElement(meta, "task")
-    ET.SubElement(task, "id").text = "N/A"
+    ET.SubElement(task, "id").text = "N/A" # 通常由 CVAT 分配，导入时可为 N/A
     task_name, _ = os.path.splitext(video_filename)
     ET.SubElement(task, "name").text = task_name
-    ET.SubElement(task, "size").text = str(total_processed_frames) # 使用处理过的帧数
-    ET.SubElement(task, "mode").text = "interpolation" # 或者 "annotation"，取决于你希望的模式
-    ET.SubElement(task, "overlap").text = "0"
+    ET.SubElement(task, "size").text = str(original_total_frames) # 使用原始总帧数
+    # *** 修改点: 根据需要设置 mode (interpolation 或 annotation) ***
+    ET.SubElement(task, "mode").text = "interpolation" # 或者 "annotation"
+    ET.SubElement(task, "overlap").text = "0" # 或根据你的设置调整
     ET.SubElement(task, "bugtracker").text = ""
     current_time_utc = time.strftime("%Y-%m-%d %H:%M:%S.%f")[:-3] + "+00:00"
     ET.SubElement(task, "created").text = current_time_utc
     ET.SubElement(task, "updated").text = current_time_utc
     ET.SubElement(task, "start_frame").text = "0"
-    # 计算停止帧号（基于处理过的帧的最大编号）
-    last_processed_frame_num = max(all_results.keys()) if all_results else 0
-    ET.SubElement(task, "stop_frame").text = str(last_processed_frame_num - 1 if last_processed_frame_num > 0 else 0) # 0-based
+    # *** 修改点: stop_frame 使用原始帧数 ***
+    ET.SubElement(task, "stop_frame").text = str(original_total_frames - 1 if original_total_frames > 0 else 0)
     ET.SubElement(task, "frame_filter").text = ""
 
-    # --- Labels ---
-    # 简化处理：不在此处预定义所有可能的标签。CVAT 通常可以从 polygon/track 标签中自动识别。
-    # 如果需要严格预定义，可以在这里添加 <label> 元素。
+    # --- Labels (重要修改) ---
     labels_elem = ET.SubElement(task, "labels")
-    # 示例：可以添加一个通用标签，或者留空
-    # generic_label = ET.SubElement(labels_elem, "label")
-    # ET.SubElement(generic_label, "name").text = "object" # 或具体的类别名
-    # ET.SubElement(generic_label, "color").text = "#ff0000"
-    # ET.SubElement(generic_label, "type").text = "polygon"
-    # ET.SubElement(generic_label, "attributes")
+    # *** 从 ALL_POSSIBLE_LABELS 生成标签定义 ***
+    #    确保 ALL_POSSIBLE_LABELS 包含你模型会输出的所有类别名称
+    logging.info(f"在 XML 中定义标签: {ALL_POSSIBLE_LABELS}")
+    sorted_labels = sorted(list(ALL_POSSIBLE_LABELS)) # 排序以保证颜色一致性
+    for idx, label_name in enumerate(sorted_labels):
+        if not label_name: continue # 跳过空标签
+        label_elem = ET.SubElement(labels_elem, "label")
+        ET.SubElement(label_elem, "name").text = label_name
+        color = get_color(idx) # 分配颜色
+        ET.SubElement(label_elem, "color").text = bgr_to_hex(color)
+        ET.SubElement(label_elem, "type").text = "polygon" # 指定类型为多边形
+        ET.SubElement(label_elem, "attributes") # 添加空的 attributes
 
     # --- Segments ---
     segments = ET.SubElement(task, "segments")
     segment = ET.SubElement(segments, "segment")
-    ET.SubElement(segment, "id").text = "0"
+    ET.SubElement(segment, "id").text = "0" # 通常默认为 0
     ET.SubElement(segment, "start").text = "0"
-    # 使用原始总帧数作为视频段的结束
-    ET.SubElement(segment, "stop").text = str(original_total_frames - 1 if original_total_frames > 0 else last_processed_frame_num - 1) # 0-based
-    ET.SubElement(segment, "url").text = "N/A" # 或实际的视频URL（如果CVAT需要）
+    ET.SubElement(segment, "stop").text = str(original_total_frames - 1 if original_total_frames > 0 else 0)
+    ET.SubElement(segment, "url").text = "N/A" # 或任务 URL
 
-    ET.SubElement(task, "owner")
-    ET.SubElement(task, "assignee")
+    ET.SubElement(task, "owner").text = "N/A" # 可选
+    ET.SubElement(task, "assignee").text = "N/A" # 可选
     ET.SubElement(task, "subset").text = "Default"
     original_size = ET.SubElement(meta, "original_size")
     ET.SubElement(original_size, "width").text = str(frame_width)
@@ -287,98 +277,104 @@ def save_results_to_cvat_polygon_xml(all_results, xml_output_path, video_filenam
     ET.SubElement(meta, "dumped").text = current_time_utc
 
     # --- 添加图像和多边形数据 ---
-    track_id_counter = 0 # 为每个实例分配 track id
     if all_results:
-        for frame_number in sorted(all_results.keys()):
+        for frame_number in sorted(all_results.keys()): # 确保按帧号顺序处理
             detections = all_results[frame_number]
-            frame_id_0_based = frame_number - 1 # CVAT 使用 0-based 帧 ID
+            frame_id_0_based = frame_number - 1 # CVAT 使用 0-based
 
-            # 检查该帧是否有检测结果
-            valid_detections_in_frame = [det for det in detections if det.get('confidence', 0) >= conf_threshold]
-
-            if not valid_detections_in_frame:
-                # 如果需要为空帧创建 <image> 标签 (可选)
-                # image_elem = ET.SubElement(root, "image")
-                # image_elem.set("id", str(frame_id_0_based))
-                # image_elem.set("name", f"frame_{frame_id_0_based:06d}") # 示例名称
-                # image_elem.set("width", str(frame_width))
-                # image_elem.set("height", str(frame_height))
-                continue # 跳过没有有效检测的帧，以减少XML大小 (或者添加空 image 标签)
-
-            # 为有检测结果的帧创建 <track> (如果需要跨帧追踪) 或直接创建 <image> 包含 <polygon>
-            # 这里我们为每个检测实例创建一个新的 track id (简化处理，不进行实际追踪)
-            # 或者，可以直接在 <image> 下创建 <polygon>
+            # *** 修改点: 总是创建 <image> 标签，即使没有检测 ***
+            #    这样可以确保帧序列的完整性，符合图像格式预期
             image_elem = ET.SubElement(root, "image")
             image_elem.set("id", str(frame_id_0_based))
-            # image_elem.set("name", f"frame_{frame_id_0_based:06d}") # 可选名称
+            # *** 修改点: 添加 name 属性 ***
+            image_elem.set("name", f"frame_{frame_id_0_based:06d}") # 标准的帧名格式
             image_elem.set("width", str(frame_width))
             image_elem.set("height", str(frame_height))
 
+            # 只处理置信度高于阈值的有效检测
+            valid_detections_in_frame = [det for det in detections if det.get('confidence', 0) >= conf_threshold]
+
+            if not valid_detections_in_frame:
+                logging.debug(f"帧 {frame_number}: 没有高于阈值 {conf_threshold} 的检测，生成空的 <image> 标签。")
+                continue # 跳到下一帧
 
             for det_idx, det in enumerate(valid_detections_in_frame):
                 label_name = det.get('class_name', 'unknown')
                 mask_poly_norm = det.get('mask_polygon_normalized')
 
+                # 检查标签是否存在于定义的标签列表中
+                if label_name not in ALL_POSSIBLE_LABELS:
+                    logging.warning(f"帧 {frame_number}, 实例 {det_idx}: 检测到未在 ALL_POSSIBLE_LABELS 中定义的标签 '{label_name}'，跳过此实例。")
+                    continue
                 if not mask_poly_norm:
-                    logging.warning(f"帧 {frame_number}, 实例 {det_idx}: 缺少掩码数据，跳过。")
+                    logging.warning(f"帧 {frame_number}, 实例 {det_idx}: 标签 '{label_name}' 缺少掩码数据，跳过。")
                     continue
 
                 # --- 创建 <polygon> ---
-                poly_elem = ET.SubElement(image_elem, "polygon") # 直接在 image 下创建 polygon
+                poly_elem = ET.SubElement(image_elem, "polygon")
                 poly_elem.set("label", label_name)
-                # track_id = track_id_counter # 分配 ID
-                # poly_elem.set("track_id", str(track_id)) # 如果使用 track
                 poly_elem.set("source", "auto") # 标记为自动生成
-                poly_elem.set("occluded", "0") # 简化处理，默认不遮挡
-                poly_elem.set("outside", "0") # 简化处理，默认在图像内
-                poly_elem.set("keyframe", "1") # 标记为关键帧
+                poly_elem.set("occluded", "0") # 简化处理
+                poly_elem.set("outside", "0")  # 简化处理
+                poly_elem.set("keyframe", "1") # 对图像格式，每个标注都是关键帧
+                # *** 修改点: 添加 z_order 属性 ***
+                poly_elem.set("z_order", "0")
 
                 # --- 处理多边形点 ---
                 try:
-                    # 将归一化坐标转换为绝对像素坐标
-                    points_px = (np.array(mask_poly_norm) * np.array([frame_width, frame_height])).round(2)
+                    # 转换坐标并检查范围
+                    points_px_raw = np.array(mask_poly_norm) * np.array([frame_width, frame_height])
+                    # 裁剪坐标到图像边界内 (可选但推荐，防止 CVAT 错误)
+                    points_px_raw[:, 0] = np.clip(points_px_raw[:, 0], 0, frame_width - 1)
+                    points_px_raw[:, 1] = np.clip(points_px_raw[:, 1], 0, frame_height - 1)
+                    points_px = points_px_raw.round(2) # 保留两位小数
+
+                    # 确保至少有 3 个点
+                    if len(points_px) < 3:
+                        logging.warning(f"帧 {frame_number}, 实例 {det_idx}: 标签 '{label_name}' 的多边形顶点少于 3 个 ({len(points_px)})，跳过。")
+                        image_elem.remove(poly_elem) # 移除无效多边形
+                        continue
+
                     # 格式化为 CVAT 期望的字符串 "x1,y1;x2,y2;..."
                     points_str = ";".join([f"{p[0]},{p[1]}" for p in points_px])
                     poly_elem.set("points", points_str)
+
+                    # --- 添加置信度作为属性 (可选) ---
+                    attr_conf = ET.SubElement(poly_elem, "attribute", name="confidence")
+                    attr_conf.text = f"{det.get('confidence', 0):.4f}"
+
                 except Exception as e:
                     logging.error(f"帧 {frame_number}, 实例 {det_idx}: 转换或格式化掩码点时出错: {e}")
-                    image_elem.remove(poly_elem) # 移除无效的多边形
+                    try:
+                        image_elem.remove(poly_elem) # 尝试移除无效的多边形
+                    except ValueError: # 如果已经被移除或不存在
+                        pass
                     continue
-
-                # --- 添加属性 (可选) ---
-                # attr_elem = ET.SubElement(poly_elem, "attribute", name="confidence")
-                # attr_elem.text = f"{det.get('confidence', 0):.4f}"
-
-                # track_id_counter += 1 # 增加 track id 计数器
 
     # --- 保存 XML ---
     try:
-        full_xml_string = pretty_print_xml(root)
-        if full_xml_string and xml_output_path:
-             # 确保输出路径是字符串
-            xml_output_path_str = str(xml_output_path)
-            with open(xml_output_path_str, "w", encoding="utf-8") as f:
-                # 确保写入 XML 声明
-                if not full_xml_string.strip().startswith("<?xml"):
-                    f.write('<?xml version="1.0" encoding="utf-8"?>\n')
-                f.write(full_xml_string)
-            logging.info(f"XML 已保存: {xml_output_path_str}")
-        else:
-            raise ValueError("XML美化打印失败或输出路径无效")
+        # 使用 ElementTree 的 indent 功能进行格式化 (比 minidom 更不易出错)
+        ET.indent(root, space="  ", level=0)
+        tree = ET.ElementTree(root)
+        xml_output_path_str = str(xml_output_path)
+        tree.write(xml_output_path_str, encoding='utf-8', xml_declaration=True)
+        logging.info(f"XML 已保存: {xml_output_path_str}")
+
     except Exception as e:
         logging.error(f"保存 XML 失败: {e}")
-        # 后备：使用 ElementTree 的默认写入器
+        # 如果 indent/write 失败，尝试原始字符串保存作为后备
         try:
              xml_output_path_str = str(xml_output_path)
-             tree = ET.ElementTree(root)
-             ET.indent(tree, "  ") # 尝试基础缩进
-             tree.write(xml_output_path_str, encoding='utf-8', xml_declaration=True)
-             logging.info(f"XML 已保存 (使用后备写入器): {xml_output_path_str}")
+             rough_string = ET.tostring(root, encoding='unicode')
+             with open(xml_output_path_str, "w", encoding="utf-8") as f:
+                 f.write('<?xml version="1.0" encoding="utf-8"?>\n') # 手动添加声明
+                 f.write(rough_string)
+             logging.info(f"XML 已保存 (使用原始字符串后备): {xml_output_path_str}")
         except Exception as fallback_e:
              logging.error(f"后备 XML 写入也失败: {fallback_e}")
 
 
-# --- 主执行逻辑 ---
+# --- 主执行逻辑 (保持不变) ---
 def main(video_path, nuclio_url, output_dir, frame_skip, conf_threshold, save_video_flag):
     """主函数，执行视频处理、调用分割、保存XML和可选的带标注视频流程。"""
     output_dir = Path(output_dir)
@@ -398,25 +394,31 @@ def main(video_path, nuclio_url, output_dir, frame_skip, conf_threshold, save_vi
     else:
         logging.info("不保存带标注的视频。")
 
-    # 1. 检查视频
     if not os.path.exists(video_path):
-        logging.error(f"视频未找到: {video_path}")
-        return
+        logging.error(f"视频未找到: {video_path}"); return
 
-    # 2. 打开视频
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
-        logging.error(f"无法打开视频: {video_path}")
-        return
+        logging.error(f"无法打开视频: {video_path}"); return
 
-    # 3. 获取属性
     frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     fps = cap.get(cv2.CAP_PROP_FPS)
     original_total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    logging.info(f"视频信息 - 尺寸: {frame_width}x{frame_height}, FPS: {fps:.2f}, 总帧数: {original_total_frames if original_total_frames > 0 else '未知'}")
+    if original_total_frames <= 0: # 尝试读取所有帧来确定总数
+        logging.warning("无法直接获取视频总帧数，尝试手动计数...")
+        frame_temp_count = 0
+        while True:
+             ret_temp, _ = cap.read()
+             if not ret_temp: break
+             frame_temp_count += 1
+        original_total_frames = frame_temp_count
+        cap.set(cv2.CAP_PROP_POS_FRAMES, 0) # 重置到开头
+        logging.info(f"手动计数得到总帧数: {original_total_frames}")
+    else:
+        logging.info(f"视频信息 - 尺寸: {frame_width}x{frame_height}, FPS: {fps:.2f}, 总帧数: {original_total_frames}")
 
-    # --- 初始化 VideoWriter ---
+
     video_writer = None
     output_video_path = None
     if save_video_flag:
@@ -429,37 +431,34 @@ def main(video_path, nuclio_url, output_dir, frame_skip, conf_threshold, save_vi
             video_writer = cv2.VideoWriter(str(output_video_path), fourcc, fps, (frame_width, frame_height))
             if not video_writer.isOpened():
                 logging.error(f"无法初始化 VideoWriter！检查编解码器 '{VIDEO_CODEC}'。禁用视频保存。")
-                video_writer = None
-                save_video_flag = False # 禁用后续写入
+                video_writer = None; save_video_flag = False
             else:
                 logging.info(f"将把带标注的视频保存到: {output_video_path}")
         except Exception as e:
             logging.error(f"初始化 VideoWriter 时出错: {e}. 禁用视频保存。")
-            video_writer = None
-            save_video_flag = False
+            video_writer = None; save_video_flag = False
 
-    # 4. 初始化
     frame_count = 0
     processed_frame_count = 0
-    all_results = {} # key: frame_number (1-based), value: list of detections
+    all_results = {}
     start_process_time = time.time()
 
-    # 5. 逐帧处理
     while True:
         ret, frame = cap.read()
         if not ret:
             logging.info("视频处理结束或读取错误。")
             break
-        frame_count += 1 # 帧号从 1 开始计数
+        # 帧号从 1 开始内部计数，但 XML ID 从 0 开始
+        frame_count += 1
 
         current_frame_to_process = False
-        # 应用帧跳过逻辑
-        if frame_skip <= 1 or (frame_count - 1) % frame_skip == 0: # (frame_count-1) 使其从第0帧开始判断
+        # 帧跳过逻辑基于 0-based 索引更直观 (frame_count-1)
+        if frame_skip <= 1 or (frame_count - 1) % frame_skip == 0:
              current_frame_to_process = True
              processed_frame_count += 1
-             logging.info(f"正在处理帧 {frame_count}{f'/{original_total_frames}' if original_total_frames > 0 else ''}...")
+             logging.info(f"正在处理帧 {frame_count}/{original_total_frames}...")
 
-        annotated_frame = frame # 默认写入原始帧，除非需要保存且有标注
+        annotated_frame = frame # 默认
 
         if current_frame_to_process:
             b64_string = encode_frame_to_base64(frame)
@@ -469,34 +468,29 @@ def main(video_path, nuclio_url, output_dir, frame_skip, conf_threshold, save_vi
             else:
                 detections = call_nuclio_segmentor(b64_string, nuclio_url, frame_count)
 
-            # 存储结果 (即使为 None 或空列表，也要存储以表示该帧已被处理)
+            # 总是存储结果，即使是 None 或空列表，用于生成完整的 XML 帧序列
             all_results[frame_count] = detections if detections is not None else []
 
-            # --- 绘制标注 ---
             if save_video_flag and video_writer:
-                if detections: # 只有当有检测结果时才绘制
-                    annotated_frame = draw_segmentation(frame, detections, conf_threshold)
-                # else: annotated_frame 保持为原始帧 frame
+                # 绘制时也需要过滤 detections
+                valid_detections = [d for d in all_results[frame_count] if d.get('confidence', 0) >= conf_threshold]
+                if valid_detections:
+                    annotated_frame = draw_segmentation(frame, valid_detections, conf_threshold)
+                # else: 保持原始帧 annotated_frame = frame
 
-        # --- 写入视频帧 ---
+        # 写入视频帧
         if save_video_flag and video_writer:
             try:
-                video_writer.write(annotated_frame) # 写入带标注的帧或原始帧
+                video_writer.write(annotated_frame)
             except Exception as e:
                  logging.error(f"写入视频帧 {frame_count} 时出错: {e}")
-                 # 可选：考虑停止写入或标记错误
-                 # save_video_flag = False
-                 # video_writer.release()
-                 # video_writer = None
 
-
-    # --- 清理与结束 ---
     cap.release()
     if video_writer:
         video_writer.release()
         logging.info("带标注视频写入器已释放。")
 
-    # --- 保存 XML 文件 ---
+    # 保存 XML 文件
     video_basename = os.path.basename(video_path)
     video_name_no_ext, _ = os.path.splitext(video_basename)
     xml_output_filename = f"{video_name_no_ext}_cvat_polygon.xml"
@@ -507,16 +501,13 @@ def main(video_path, nuclio_url, output_dir, frame_skip, conf_threshold, save_vi
         video_basename,
         frame_width,
         frame_height,
-        processed_frame_count,
-        original_total_frames,
-        conf_threshold # 传递阈值给XML保存函数，以过滤写入的检测
+        processed_frame_count, # 传递处理过的帧数给函数（虽然里面用了原始总数）
+        original_total_frames, # 传递原始总帧数
+        conf_threshold
     )
 
-    # --- 结束日志 ---
-    end_process_time = time.time()
-    total_time = max(0, end_process_time - start_process_time)
-    logging.info("-" * 30)
-    logging.info(f"视频处理完成。")
+    end_process_time = time.time(); total_time = max(0, end_process_time - start_process_time)
+    logging.info("-" * 30); logging.info(f"视频处理完成。")
     logging.info(f"总耗时: {timedelta(seconds=int(total_time))}")
     logging.info(f"总读取帧数: {frame_count}。")
     logging.info(f"实际处理帧数 (发送到Nuclio): {processed_frame_count}。")
@@ -536,16 +527,17 @@ if __name__ == "__main__":
     parser.add_argument("-od", "--output-dir", type=str, default=DEFAULT_OUTPUT_BASE_DIR, help=f"保存结果的基础目录 (默认: {DEFAULT_OUTPUT_BASE_DIR})")
     parser.add_argument("-fs", "--frame-skip", type=int, default=DEFAULT_FRAME_SKIP, help=f"帧间隔 (1=处理所有) (默认: {DEFAULT_FRAME_SKIP})")
     parser.add_argument("-ct", "--confidence-threshold", type=float, default=CONF_THRESHOLD, help=f"检测置信度阈值 (用于绘图和XML过滤) (默认: {CONF_THRESHOLD})")
-    parser.add_argument("--save-video", action='store_true', default=DEFAULT_SAVE_VIDEO, help=f"是否保存带标注的视频文件 (默认: {DEFAULT_SAVE_VIDEO})")
+    # 修正 store_true 的 default 行为，让命令行不指定时使用常量
+    parser.add_argument("--save-video", action='store_true', help=f"是否保存带标注的视频文件 (不指定则使用默认值: {DEFAULT_SAVE_VIDEO})")
+    parser.add_argument("--no-save-video", action='store_false', dest='save_video', help="明确指定不保存带标注的视频文件")
+    parser.set_defaults(save_video=DEFAULT_SAVE_VIDEO) # 设置 argparse 的默认值
 
     args = parser.parse_args()
 
-    # 更新全局变量或传递参数
     CONF_THRESHOLD = args.confidence_threshold
-    frame_skip_value = max(1, args.frame_skip) # 确保至少为 1
+    frame_skip_value = max(1, args.frame_skip)
     save_video_flag = args.save_video
 
-    # 再次确保目录存在 (以防 argparse 的默认值与常量不同步)
     output_base_dir_arg = Path(args.output_dir)
     output_xmls_dir_arg = output_base_dir_arg / "annotations"
     output_videos_dir_arg = output_base_dir_arg / "annotated_videos"
@@ -553,11 +545,7 @@ if __name__ == "__main__":
     if save_video_flag:
         output_videos_dir_arg.mkdir(parents=True, exist_ok=True)
 
-    # 检查 URL 是否被修改
-    if args.url == "http://<YOUR_NUCLIO_IP>:<YOUR_NUCLIO_PORT>":
+    if args.url == "http://<YOUR_NUCLIO_IP>:<YOUR_NUCLIO_PORT>": # 检查默认 URL 是否被修改
         logging.warning("Nuclio URL 未通过命令行参数修改，请确保默认 URL 正确或使用 --url 参数指定!")
-        # 可以选择在这里退出或继续使用默认值
-        # import sys
-        # sys.exit("错误：需要指定有效的 Nuclio URL。")
 
     main(args.video, args.url, args.output_dir, frame_skip_value, CONF_THRESHOLD, save_video_flag)
