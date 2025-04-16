@@ -13,6 +13,17 @@ Power by macOS on Mac mini m4(2024)
 """
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
+"""
+Time:     2025/4/16 (Adapted for Segmentation)
+Author:   AI Assistant & User Input
+Version:  V 1.0 (分割数据集划分)
+File:     create_yolo_split_dataset_segmentation.py # <-- 文件名修改
+@Desc    : Reads multiple source YOLO segmentation datasets located in subfolders.
+          Each subfolder should contain 'images/train' and 'labels/train'.
+          Finds the first 'data.yaml' to determine class names.
+          Combines all data, shuffles, splits into train/val sets,
+          and saves in the final YOLOv8 training format with prefixed filenames.
+"""
 import argparse
 import shutil
 from pathlib import Path
@@ -152,46 +163,50 @@ def save_split_files(items, img_dir, lbl_dir):
         print(f"  保存失败的文件对数量: {error_count}")
     return processed_count, error_count
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="读取多个源 YOLO 分割数据集子文件夹，合并、分割并保存为 YOLOv8 格式。"
-    )
-    parser.add_argument(
-        "source_directory",
-        type=str,
-        help="包含数据集子文件夹（如 'dataset1', 'dataset2'）的主目录路径，"
-             "每个子文件夹应包含 'images/train' 和 'labels/train'。"
-    )
-    parser.add_argument(
-        "output_directory",
-        type=str,
-        help="最终合并和分割后的数据集 (包含 train/, valid/, data.yaml) 的输出目录路径。"
-    )
-    parser.add_argument(
-        "--train-ratio",
-        type=float,
-        default=0.8,
-        help="合并数据中用于训练集的比例 (默认: 0.8)。"
-    )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=42,
-        help="用于可复现的训练/验证集划分的随机种子 (默认: 42)。"
-    )
-    parser.add_argument(
-        "--force-yaml",
-        type=str,
-        default=None,
-        help="可选：指定一个特定的 data.yaml 文件路径用于获取类别名称，覆盖自动检测。"
-    )
-    args = parser.parse_args()
 
-    source_dir = Path(args.source_directory)
-    output_dir = Path(args.output_directory)
-    train_ratio = args.train_ratio
-    random_seed = args.seed
-    forced_yaml_path = Path(args.force_yaml) if args.force_yaml else None
+def main():
+    # parser = argparse.ArgumentParser(
+    #     description="读取多个源 YOLO 分割数据集子文件夹，合并、分割并保存为 YOLOv8 格式。"
+    # )
+    # parser.add_argument(
+    #     "source_directory",
+    #     type=str,
+    #     help="包含数据集子文件夹（如 'dataset1', 'dataset2'）的主目录路径，"
+    #          "每个子文件夹应包含 'images/train' 和 'labels/train'。"
+    # )
+    # parser.add_argument(
+    #     "output_directory",
+    #     type=str,
+    #     help="最终合并和分割后的数据集 (包含 train/, valid/, data.yaml) 的输出目录路径。"
+    # )
+    # parser.add_argument(
+    #     "--train-ratio",
+    #     type=float,
+    #     default=0.8,
+    #     help="合并数据中用于训练集的比例 (默认: 0.8)。"
+    # )
+    # parser.add_argument(
+    #     "--seed",
+    #     type=int,
+    #     default=42,
+    #     help="用于可复现的训练/验证集划分的随机种子 (默认: 42)。"
+    # )
+    # parser.add_argument(
+    #     "--force-yaml",
+    #     type=str,
+    #     default=None,
+    #     help="可选：指定一个特定的 data.yaml 文件路径用于获取类别名称，覆盖自动检测。"
+    # )
+    # args = parser.parse_args()
+    source_directory = r'D:\train_model_pose\物体分割标注结果'
+    output_directory =r'D:\train_model_pose\物体分割标注结果_1'
+
+    source_dir = Path(source_directory)
+    output_dir = Path(output_directory)
+    train_ratio = 0.8
+    random_seed = 42
+    forced_yaml_path = None
+
 
     print("=" * 50)
     print("  YOLO 多分割数据集合并与划分脚本  ")
@@ -364,3 +379,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
