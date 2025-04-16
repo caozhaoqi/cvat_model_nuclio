@@ -36,8 +36,8 @@ import random # 用于生成随机颜色 (可选)
 # import html # 如果需要解析SVG (在此版本中未使用)
 
 # --- 配置区 ---
-DEFAULT_NUCLIO_SEG_URL = "http://192.168.10.158:32745" # <<--- **修改这里** 指向你的分割函数 URL
-DEFAULT_VIDEO_PATH = "/path/to/your/video.mp4" # <<--- **修改这里** 默认输入视频路径
+DEFAULT_NUCLIO_SEG_URL = "http://192.168.10.158:32792" # <<--- **修改这里** 指向你的分割函数 URL
+DEFAULT_VIDEO_PATH = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/run/data/13.2.mp4" # <<--- **修改这里** 默认输入视频路径
 DEFAULT_OUTPUT_BASE_DIR = "./data/segmentation_output_annotated/" # 修改输出目录名
 DEFAULT_FRAME_SKIP = 1
 DEFAULT_SAVE_VIDEO = True # 默认保存带标注的视频

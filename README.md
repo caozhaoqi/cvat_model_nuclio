@@ -330,6 +330,13 @@ pip install onnx onnxruntime openvino-dev coremltools tensorflow
 yolo export model=best.pt format=onnx imgsz=640 half=False device=cpu # 例如导出为 ONNX
 ```
 
+
+## docker 文件拷贝
+
+```shell
+docker cp yolov8x-seg.pt nuclio-nuclio-yolov8-segmentation:/opt/nuclio/models/
+```
+
 ## See
 
 - 1. CHANGELOG.md

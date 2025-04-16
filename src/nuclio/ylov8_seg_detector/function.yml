@@ -1,57 +1,116 @@
+# function.yaml (Recommended: Runtime Download Approach)
 apiVersion: "nuclio.io/v1beta1"
 kind: "Function"
 metadata:
+  # Function name - used in URLs and commands
   name: yolov8-segmentation
-  namespace: "nuclio" # 通常是 'nuclio'，取决于你的部署
+  # Namespace where the function resides
+  namespace: "nuclio" # Or your specific Nuclio namespace
+  # Optional: Labels for organization
+  # labels:
+  #   project: my-computer-vision
+
 spec:
-  description: "YOLOv8 Instance Segmentation using Nuclio"
-  runtime: "python:3.9" # 选择合适的 Python 版本
-  handler: "main:handler" # 指定处理函数为 main.py 文件中的 handler 函数
+  # Description of the function's purpose
+  description: "YOLOv8 Instance Segmentation using Nuclio (Model downloaded at runtime)"
 
+  # Runtime environment
+  runtime: "python:3.9" # Or python:3.10, python:3.11 etc.
+
+  # Entry point: points to the 'handler' function within the 'main.py' file
+  handler: "main:handler"
+
+  # Build configuration: Defines how the function image is built
   build:
-    # 在构建函数镜像时执行的命令
+    # Commands executed sequentially during the Docker image build
     commands:
-      - export http_proxy="http://192.168.10.123:7890" # 替换为你的代理
-      - export https_proxy="http://192.168.10.123:7890" # 替换为你的代理
-      - apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 --no-install-recommends
-      # 安装必要的库，使用 --no-cache-dir 减少镜像大小
-      - pip install --no-cache-dir ultralytics opencv-python-headless numpy -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
-      # opencv-python-headless 比 opencv-python 更小，通常足够推理使用yolov8x-seg
-      - echo "Ensuring /opt/nuclio directory exists and downloading YOLOv8 Pose model..."
-      - mkdir -p /opt/nuclio && wget https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8x-seg.pt -O /opt/nuclio/yolov8x-seg.pt
-      - echo "Model download complete."
+      # 1. Install required system libraries for OpenCV
+      #    Using '-y' assumes non-interactive installation
+      #    Using '--no-install-recommends' reduces image size
+      #    Cleaning apt cache afterwards further reduces size
+      - apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 --no-install-recommends && rm -rf /var/lib/apt/lists/*
 
-  triggers:
-    # 定义 HTTP 触发器
-    httpTrigger:
-      kind: "http"
-      # worker 数可以根据需要调整，影响并发处理能力
-      # 如果使用 GPU，通常设置为 1 或少量几个
-      maxWorkers: 2 # 可以根据 CPU 核数或 GPU 情况调整
+      # 2. Install required Python packages
+      #    - 'ultralytics' for YOLOv8
+      #    - 'opencv-python-headless' for image processing (smaller than full opencv)
+      #    - 'numpy' is a dependency for many libraries
+      #    - 'requests' is needed for the runtime model download in main.py
+      #    Using '--no-cache-dir' reduces image size
+      #    Using a mirror can speed up downloads
+      - pip install --no-cache-dir ultralytics opencv-python-headless numpy requests -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple
 
-  # --- GPU 配置 (如果需要使用 GPU) ---
-  # 取消下面的注释并确保你的 Nuclio 集群支持 GPU
-  # resources:
-  #   limits:
-  #     nvidia.com/gpu: 1 # 请求一个 GPU 资源
+    # Optional: Use directives for more complex build steps like setting ENV vars persistently for the build
+    directives:
+       preCopy: # Example: Setting proxy ENV vars before pip/apt commands
+         - kind: ENV
+           value: http_proxy="http://192.168.10.123:7890"
+         - kind: ENV
+           value: https_proxy="http://192.168.10.123:7890"
 
-  # --- 可选: 挂载模型文件 ---
-  # 推荐将模型文件挂载进去，而不是打包到镜像里，方便更新模型
-  # 这里假设模型在宿主机的 /path/to/models/ 目录下
+  # Environment variables available to the function *at runtime*
+  env:
+   # ** CRITICAL **: URL from where the model should be downloaded if not found locally.
+   # Replace the example URL with the actual URL for your specific model file.
+   - name: MODEL_DOWNLOAD_URL
+     value: "https://github.com/ultralytics/assets/releases/download/v8.1.0/yolov8x-seg.pt" # <-- !!! UPDATE THIS URL !!!
+
+   # Optional: Define the path inside the container where the model should be
+   # saved after download (and where the script should look for it first).
+   # If commented out, main.py should use a reasonable default (e.g., /opt/nuclio/models/...).
+   - name: MODEL_LOCAL_PATH
+     value: "/opt/nuclio/models/yolov8x-seg.pt" # Example path
+
+  # --- Model Mounting via Volumes ---
+  # This section should be COMMENTED OUT or REMOVED if using the runtime download method above.
+  # Use this method if you prefer to manage the model file on the host/persistent volume
+  # and mount it directly into the container (avoids download delay at runtime).
   # volumes:
   #  - volume:
+  #      # Specify the volume source (e.g., host path, persistent volume claim)
   #      hostPath:
-  #        path: "/path/to/models/" # 宿主机模型目录
+  #        path: "/path/on/host/machine/containing/models/" # <-- !!! UPDATE HOST PATH !!!
   #    volumeMount:
-  #      name: "models-vol"
-  #      mountPath: "/opt/nuclio/models" # 挂载到容器内的路径
-
-  # --- 可选: 环境变量指定模型路径 ---
+  #      # Mount point inside the container
+  #      name: "models-vol" # Arbitrary name for the mount
+  #      mountPath: "/models_in_container" # Path accessible inside the function code
+  # If using volumes, you would typically set MODEL_LOCAL_PATH env var instead of MODEL_DOWNLOAD_URL:
   # env:
-  #  - name: MODEL_PATH
-  #    value: "/opt/nuclio/models/yolov8x-seg.pt" # 如果使用挂载卷
-    # value: "yolov8s-seg.pt" # 如果模型和代码在一起（打包进镜像）
+  #   - name: MODEL_LOCAL_PATH
+  #     value: "/models_in_container/yolov8x-seg.pt" # Points to the mounted file
 
-  # --- 性能调优相关 (可选) ---
-  # minReplicas: 1 # 至少保持一个实例运行，减少冷启动时间
-  # maxReplicas: 5 # 最大扩展实例数
+  # Triggers define how the function is invoked
+  triggers:
+    # HTTP trigger allows invocation via HTTP requests
+    httpTrigger:
+      kind: "http"
+      # Number of worker processes handling requests concurrently.
+      # Adjust based on expected load, CPU cores, and memory.
+      # For CPU-bound or single-GPU tasks, often start with 1 or a low number.
+      maxWorkers: 2
+
+      # Optional attributes for HTTP trigger:
+      # port: 8080 # Port inside the container (Nuclio maps this)
+      # workerTimeout: 30s # Max time a worker can process a single request
+
+  # --- Optional: Resource Allocation ---
+  # Specify CPU/Memory requests and limits for the function container
+  # resources:
+  #   requests:
+  #     cpu: "100m"    # Request 0.1 CPU core
+  #     memory: "128Mi" # Request 128 MiB RAM
+  #   limits:
+  #     cpu: "1"       # Limit to 1 CPU core
+  #     memory: "1Gi"  # Limit to 1 GiB RAM
+
+  # --- Optional: GPU Configuration ---
+  # Uncomment and configure if running on a Kubernetes cluster with GPU support
+  # and you want the function to utilize a GPU. Requires Nuclio to be configured
+  # correctly for GPU usage on the platform.
+  # resources:
+  #   limits:
+  #     nvidia.com/gpu: 1 # Request 1 NVIDIA GPU
+
+  # --- Optional: Scaling Behavior ---
+  # minReplicas: 0 # Minimum number of function pods (0 allows scaling to zero - cold starts)
+  # maxReplicas: 3 # Maximum number of function pods for auto-scaling
+  # targetCPU: 75  # CPU utilization percentage threshold for scaling up
