@@ -1,0 +1,57 @@
+# function.yaml (PaddleOCR on CPU for Video to CVAT XML)
+apiVersion: "nuclio.io/v1beta1"
+kind: "Function"
+metadata:
+  name: paddleocr-video-cvat-cpu
+  namespace: "nuclio" # 或你的命名空间
+spec:
+  description: "Processes video using PaddleOCR on CPU and outputs CVAT XML."
+  runtime: "python:3.9" # 或 3.10, 确保与 PaddlePaddle 兼容
+  handler: "main:handler"
+
+  build:
+    # 构建命令
+    commands:
+      # 1. 安装系统依赖
+      - apt-get update && apt-get install -y libgl1-mesa-glx libglib2.0-0 --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
+      # 2. *** 修改这里: 显式安装 paddlepaddle (CPU版) 和 paddleocr ***
+      #    将两者放在同一个 pip install 命令中，让 pip 更好地处理依赖
+      - pip install --default-timeout=600 --no-cache-dir \
+        paddlepaddle \
+        "paddleocr>=2.7" \
+        opencv-python \
+        -i https://pypi.tuna.tsinghua.edu.cn/simple # 使用可靠的镜像源
+
+  # 环境变量 (可选，用于配置 PaddleOCR)
+  env:
+   - name: OCR_LANGUAGE # 默认语言，可以通过请求覆盖
+     value: "ch"
+   - name: USE_ANGLE_CLS # 是否启用方向分类
+     value: "true" # 或 "false"
+   # 可以添加其他 PaddleOCR 支持的环境变量
+
+  # 触发器
+  triggers:
+    httpTrigger:
+      kind: "http"
+      # CPU 处理视频 OCR 较慢，worker 数建议为 1
+      maxWorkers: 1
+      # !!! 重要: 设置较长的超时时间 (例如 10 分钟) !!!
+      attributes:
+         readBufferSize: 33554432 # 32MB - 增加缓冲区大小以接收可能较大的 Base64 视频
+      # workerTimeout: 600s # 取消注释并设置合适的值
+
+  # 资源配置 (!!! 重要 !!!)
+  # CPU OCR 和视频处理需要较多内存
+  resources:
+    requests:
+      memory: "2Gi"  # 增加请求内存
+      cpu: "500m"
+    limits:
+      memory: "8Gi" # 内存上限，需要根据实际情况和模型调整
+      cpu: "2"      # 允许使用的 CPU 核心数上限
+
+  # 性能调优
+  # minReplicas: 0 # 允许缩容到 0，会有冷启动（模型下载和加载）
+  # maxReplicas: 2
