@@ -337,6 +337,13 @@ yolo export model=best.pt format=onnx imgsz=640 half=False device=cpu # 例如�
 docker cp yolov8x-seg.pt nuclio-nuclio-yolov8-segmentation:/opt/nuclio/models/
 ```
 
+## ubuntu 垃圾文件清理
+
+```shell
+sudo ncdu /var # 扫描指定目录
+```
+
+
 ## See
 
 - 1. CHANGELOG.md
