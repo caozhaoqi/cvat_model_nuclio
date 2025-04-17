@@ -2,9 +2,9 @@
 """
 Time:     2025/4/10
 Author:   ZhaoQi Cao(czq) - Modified for Manual-Like XML Output & Video Annotation
-Version:  V 1.9 (中文) (视频姿态估计测试 - 输出XML和带标注的视频)
+Version:  V 2.0 (中文) (视频姿态估计测试 - 输出XML和带标注的视频, 关键点隐藏)
 File:     test_nuclio_pose_video_ANNOTATED.py # 重命名
-Describe: 用于测试部署在Nuclio上的YOLOv8姿态估计函数 (处理视频输入, 保存XML和带标注的视频)
+Describe: 用于测试部署在Nuclio上的YOLOv8姿态估计函数 (处理视频输入, 保存XML和带标注的视频, 关键点隐藏)
 """
 import cv2
 import base64
@@ -22,11 +22,11 @@ from pathlib import Path # 使用 Pathlib 处理路径
 import html # 用于转义 SVG 中的特殊字符
 
 # --- 配置区 ---
-DEFAULT_NUCLIO_POSE_URL = "http://192.168.10.158:32772" # <<--- 确认姿态估计函数 URL
-DEFAULT_VIDEO_PATH = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/run/data/2.mp4" # 默认输入视频路径
+DEFAULT_NUCLIO_POSE_URL = "http://192.168.10.158:32773" # <<--- 确认姿态估计函数 URL
+DEFAULT_VIDEO_PATH = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/run/data/5e361209ab7274e1ba9957a672e75b88.mov" # 默认输入视频路径
 DEFAULT_OUTPUT_BASE_DIR = "./data/pose_output_annotated/" # 修改输出目录名
 DEFAULT_FRAME_SKIP = 1
-DEFAULT_SAVE_VIDEO = True # 默认不保存带标注的视频
+DEFAULT_SAVE_VIDEO = True # 默认保存带标注的视频
 REQUEST_TIMEOUT = 60
 KEYPOINT_CONF_THRESHOLD = 0.5 # 用于XML中occluded标志 和 绘图标注
 VIDEO_CODEC = 'mp4v' # 输出视频的编码器 (如 'mp4v' for .mp4, 'XVID' for .avi)
@@ -121,7 +121,7 @@ def pretty_print_xml(elem):
 
 # --- 新增: 绘图函数 ---
 def draw_pose(frame, detections):
-    """在帧上绘制姿态关键点和骨架。"""
+    """在帧上绘制姿态关键点和骨架，仅绘制置信度高于阈值的点。"""
     h, w, _ = frame.shape
     annotated_frame = frame.copy() # 创建副本以绘制
 
@@ -156,7 +156,6 @@ def draw_pose(frame, detections):
     return annotated_frame
 
 # --- XML 生成函数 (save_results_to_cvat_manual_like_xml) ---
-# (保持不变, 已在上一版本提供)
 def save_results_to_cvat_manual_like_xml(all_results, xml_output_path, video_filename, frame_width, frame_height, total_processed_frames, original_total_frames):
     logging.info(f"正在为 {total_processed_frames} 个处理过的帧构建类似手动标注的 CVAT 图像 XML...")
     root = ET.Element("annotations"); ET.SubElement(root, "version").text = "1.1"
@@ -168,7 +167,7 @@ def save_results_to_cvat_manual_like_xml(all_results, xml_output_path, video_fil
     ET.SubElement(task, "stop_frame").text = str(last_processed_frame_num - 1 if last_processed_frame_num > 0 else 0); ET.SubElement(task, "frame_filter").text = ""
     labels_elem = ET.SubElement(task, "labels"); main_label = ET.SubElement(labels_elem, "label"); ET.SubElement(main_label, "name").text = "person"
     ET.SubElement(main_label, "color").text = "#c06060"; ET.SubElement(main_label, "type").text = "skeleton"
-    svg_string = '<svg><line x1="44.89966583251953" y1="73.41136932373047" x2="44.89966583251953" y2="44.9832763671875" data-type="edge" data-node-from="14" data-node-to="12"></line><line x1="46.57190704345703" y1="93.97993469238281" x2="44.89966583251953" y2="73.41136932373047" data-type="edge" data-node-from="16" data-node-to="14"></line><line x1="55.10033416748047" y1="73.07691955566406" x2="53.762542724609375" y2="94.9832763671875" data-type="edge" data-node-from="15" data-node-to="17"></line><line x1="55.434783935546875" y1="44.64883041381836" x2="55.10033416748047" y2="73.07691955566406" data-type="edge" data-node-from="13" data-node-to="15"></line><line x1="64.13043212890625" y1="38.79598617553711" x2="63.96321105957031" y2="51.00334548950195" data-type="edge" data-node-from="9" data-node-to="11"></line><line x1="55.434783935546875" y1="44.64883041381836" x2="50.25083541870117" y2="14.381271362304688" data-type="edge" data-node-from="13" data-node-to="1"></line><line x1="55.434783935546875" y1="13.043478012084961" x2="64.13043212890625" y2="38.79598617553711" data-type="edge" data-node-from="5" data-node-to="9"></line><line x1="52.25752639770508" y1="12.207357406616211" x2="55.434783935546875" y2="13.043478012084961" data-type="edge" data-node-from="4" data-node-to="5"></line><line x1="50.25083541870117" y1="14.381271362304688" x2="52.25752639770508" y2="12.207357406616211" data-type="edge" data-node-from="1" data-node-to="4"></line><line x1="50.25083541870117" y1="14.381271362304688" x2="44.89966583251953" y2="44.9832763671875" data-type="edge" data-node-from="1" data-node-to="12"></line><line x1="38.21070098876953" y1="37.62541961669922" x2="34.698997497558594" y2="50.501670837402344" data-type="edge" data-node-from="8" data-node-to="10"></line><line x1="40.886287689208984" y1="22.909698486328125" x2="38.21070098876953" y2="37.62541961669922" data-type="edge" data-node-from="6" data-node-to="8"></line><line x1="45.066890716552734" y1="13.879598617553711" x2="40.886287689208984" y2="22.909698486328125" data-type="edge" data-node-from="3" data-node-to="6"></line><line x1="48.57859420776367" y1="12.709030151367188" x2="45.066890716552734" y2="13.879598617553711" data-type="edge" data-node-from="2" data-node-to="3"></line><line x1="50.25083541870117" y1="14.381271362304688" x2="48.57859420776367" y2="12.709030151367188" data-type="edge" data-node-from="1" data-node-to="2"></line><circle r="0.75" cx="50.25083541870117" cy="14.381271362304688" data-type="element node" data-element-id="1" data-node-id="1" data-label-name="1"></circle><circle r="0.75" cx="48.57859420776367" cy="12.709030151367188" data-type="element node" data-element-id="2" data-node-id="2" data-label-name="2"></circle><circle r="0.75" cx="45.066890716552734" cy="13.879598617553711" data-type="element node" data-element-id="3" data-node-id="3" data-label-name="3"></circle><circle r="0.75" cx="52.25752639770508" cy="12.207357406616211" data-type="element node" data-element-id="4" data-node-id="4" data-label-name="4"></circle><circle r="0.75" cx="55.434783935546875" cy="13.043478012084961" data-type="element node" data-element-id="5" data-node-id="5" data-label-name="5"></circle><circle r="0.75" cx="40.886287689208984" cy="22.909698486328125" data-type="element node" data-element-id="6" data-node-id="6" data-label-name="6"></circle><circle r="0.75" cx="59.44816207885742" cy="23.2441463470459" data-type="element node" data-element-id="7" data-node-id="7" data-label-name="7"></circle><circle r="0.75" cx="38.21070098876953" cy="37.62541961669922" data-type="element node" data-element-id="8" data-node-id="8" data-label-name="8"></circle><circle r="0.75" cx="64.13043212890625" cy="38.79598617553711" data-type="element node" data-element-id="9" data-node-id="9" data-label-name="9"></circle><circle r="0.75" cx="34.698997497558594" cy="50.501670837402344" data-type="element node" data-element-id="10" data-node-id="10" data-label-name="10"></circle><circle r="0.75" cx="63.96321105957031" cy="51.00334548950195" data-type="element node" data-element-id="11" data-node-id="11" data-label-name="11"></circle><circle r="0.75" cx="44.89966583251953" cy="44.9832763671875" data-type="element node" data-element-id="12" data-node-id="12" data-label-name="12"></circle><circle r="0.75" cx="55.434783935546875" cy="44.64883041381836" data-type="element node" data-element-id="13" data-node-id="13" data-label-name="13"></circle><circle r="0.75" cx="44.89966583251953" cy="73.41136932373047" data-type="element node" data-element-id="14" data-node-id="14" data-label-name="14"></circle><circle r="0.75" cx="55.10033416748047" cy="73.07691955566406" data-type="element node" data-element-id="15" data-node-id="15" data-label-name="15"></circle><circle r="0.75" cx="46.57190704345703" cy="93.97993469238281" data-type="element node" data-element-id="16" data-node-id="16" data-label-name="16"></circle><circle r="0.75" cx="53.762542724609375" cy="94.9832763671875" data-type="element node" data-element-id="17" data-node-id="17" data-label-name="17"></circle></svg>'
+    svg_string = '<svg><line x1="44.89966583251953" y1="73.41136932373047" x2="44.89966583251953" y2="44.9832763671875" data-type="edge" data-node-from="14" data-node-to="12"></line><line x1="46.57190704345703" y1="93.97993469238281" x2="44.89966583251953" y2="73.41136932373047" data-type="edge" data-node-from="16" data-node-to="14"></line><line x1="55.10033416748047" y1="73.07691955566406" x2="53.762542724609375" y2="94.9832763671875" data-type="edge" data-node-from="15" data-node-to="17"></line><line x1="55.434783935546875" y1="44.64883041381836" x2="55.10033416748047" y2="73.07691955566406" data-type="edge" data-node-from="13" data-node-to="15"></line><line x1="64.13043212890625" y1="38.79598617553711" x2="63.96321105957031" y2="51.00334548950195" data-type="edge" data-node-from="9" data-node-to="11"></line><line x1="55.434783935546875" y1="44.64883041381836" x2="50.25083541870117" y2="14.381271362304688" data-type="edge" data-node-from="13" data-node-to="1"></line><line x1="55.434783935546875" y1="13.043478012084961" x2="64.13043212890625" y2="38.79598617553711" data-type="edge" data-node-from="5" data-node-to="9"></line><line x1="52.25752639770508" y1="12.207357406616211" x2="55.434783935546875" y2="13.043478012084961" data-type="edge" data-node-from="4" data-node-to="5"></line><line x1="50.25083541870117" y1="14.381271362304688" x2="52.25752639770508" y2="12.207357406616211" data-type="edge" data-node-from="1" data-node-to="4"></line><line x1="50.25083541870117" y1="14.381271362304688" x2="44.89966583251953" y2="44.9832763671875" data-type="edge" data-node-from="1" data-node-to="12"></line><line x1="38.21070098876953" y1="37.62541961669922" x2="34.698997497558594" y2="50.501670837402344" data-type="edge" data-node-from="8" data-node-to="10"></line><line x1="40.886287689208984" y1="22.909698486328125" x2="38.21070098876953" y2="37.62541961669922" data-type="edge" data-node-from="6" data-node-to="8"></line><line x1="45.066890716552734" y1="13.879598617553711" x2="40.886287689208984" y2="22.909698486328125" data-type="edge" data-node-from="3" data-node-to="6"></line><line x1="48.57859420776367" y1="12.709030151367188" x2="45.066890716552734" y2="13.879598617553711" data-type="edge" data-node-from="2" data-node-to="3"></line><line x1="50.25083541870117" y1="14.381271362304688" x2="48.57859420776367" y2="12.709030151367188" data-type="edge" data-node-from="1" data-node-to="2"></line><circle r="0.75" cx="50.25083541870117" cy="14.381271362304688" data-type="element node" data-element-id="1" data-node-id="1" data-label-name="1"></circle><circle r="0.75" cx="48.57859420776367" cy="12.709030151367188" data-type="element node" data-element-id="2" data-node-id="2" data-label-name="2"></circle><circle r="0.75" cx="45.066890716552734" cy="13.879598617553711" data-type="element node" data-element-id="3" data-node-id="3" data-label-name="3"></circle><circle r="0.75" cx="52.25752639770508" cy="12.207357406616211" data-type="element node" data-element-id="4" data-node-id="4" data-label-name="4"></circle><circle r="0.75" cx="55.434783935546875" cy="13.043478012084961" data-type="element node" data-element-id="5" data-node-id="5" data-label-name="5"></circle><circle r="0.75" cx="40.886287689208984" cy="22.909698486328125" data-type="element node" data-element-id="6" data-node-id="6" data-label-name="6"></circle><circle r="0.75" cx="59.44816207885742" cy="23.2441463470459" data-type="element node" data-element-id="7" data-node-id="7" data-label-name="7"></circle><circle r="0.75" cx="38.21070098876953" cy="37.62541961669922" data-type="element node" data-element-id="8" data-node-id="8" data-label-name="8"></circle><circle r="0.75" cx="64.13043212890625" cy="38.79598617553711" data-type="element node" data-element-id="9" data-node-id="9" data-label-name="9"></circle><circle r="0.75" cx="34.698997497558594" cy="50.501670837402344" data-type="element node" data-element-id="10" data-node-id="10" data-label-name="10"></circle><circle r="0.75" cx="63.96321105957031" cy="51.00334548950195" data-type="element node" data-element-id="11" data-node-id="11" data-label-name="11"></circle><circle r="0.75" cx="44.89966583251953" cy="44.9832763671875" data-type="element node" data-element-id="12" data-node-id="12" data-label-name="12"></circle><circle r="0.75" cx="55.434783935546875" cy="44.64883041381836" data-type="element node" data-element-id="13" data-node-id="13"></circle><circle r="0.75" cx="44.89966583251953" cy="73.41136932373047" data-type="element node" data-element-id="14" data-node-id="14"></circle><circle r="0.75" cx="55.10033416748047" cy="73.07691955566406" data-type="element node" data-element-id="15" data-node-id="15"></circle><circle r="0.75" cx="46.57190704345703" cy="93.97993469238281" data-type="element node" data-element-id="16" data-node-id="16"></circle><circle r="0.75" cx="53.762542724609375" cy="94.9832763671875" data-type="element node" data-element-id="17" data-node-id="17"></circle></svg>'
     try: svg_elem = ET.fromstring(html.unescape(svg_string)); main_label.append(svg_elem)
     except ET.ParseError: logging.warning("无法解析SVG字符串。")
     ET.SubElement(main_label, "attributes")
@@ -189,9 +188,19 @@ def save_results_to_cvat_manual_like_xml(all_results, xml_output_path, video_fil
                     valid_point_added = False
                     for kpt_idx, kpt in enumerate(keypoints):
                         if isinstance(kpt, list) and len(kpt) == 3:
-                            x, y, conf = kpt; point_label = str(kpt_idx + 1); occluded = "1" if conf < KEYPOINT_CONF_THRESHOLD else "0"; outside = "0"
-                            point_elem = ET.SubElement(skeleton_elem, "points"); point_elem.set("label", point_label); point_elem.set("source", "manual"); point_elem.set("occluded", occluded)
-                            point_elem.set("outside", outside); point_elem.set("points", f"{float(x):.2f},{float(y):.2f}"); valid_point_added = True
+                            x, y, conf = kpt
+                            if conf >= KEYPOINT_CONF_THRESHOLD: # 仅当置信度高于阈值时才添加 <points> 元素
+                                point_label = str(kpt_idx + 1)
+                                occluded = "0" # 置信度高，标记为未遮挡 (即使 KEYPOINT_CONF_THRESHOLD 可能大于 0.0)
+                                outside = "0"
+                                point_elem = ET.SubElement(skeleton_elem, "points")
+                                point_elem.set("label", point_label)
+                                point_elem.set("source", "manual")
+                                point_elem.set("occluded", occluded)
+                                point_elem.set("outside", outside)
+                                point_elem.set("points", f"{float(x):.2f},{float(y):.2f}")
+                                valid_point_added = True
+                            # else:  如果置信度低于阈值，则不添加 <points> 元素，从而实现 XML 中隐藏
                         else: logging.warning(f"帧 {frame_number}, 实例 {det_idx}: 无效关键点格式 {kpt} @ {kpt_idx}")
                     if not valid_point_added: image_elem.remove(skeleton_elem); logging.warning(f"帧 {frame_number}, 实例 {det_idx}: 移除空 skeleton。")
     try:
@@ -201,7 +210,6 @@ def save_results_to_cvat_manual_like_xml(all_results, xml_output_path, video_fil
             logging.info(f"XML 已保存: {xml_output_path}")
         else: raise ValueError("美化打印XML失败")
     except Exception as e: logging.error(f"保存 XML 失败: {e}"); tree = ET.ElementTree(root); ET.indent(tree, "  "); tree.write(str(xml_output_path), encoding='utf-8', xml_declaration=True); logging.info(f"XML 已保存 (后备): {xml_output_path}")
-
 
 # --- 主执行逻辑 ---
 def main(video_path, nuclio_url, output_dir, frame_skip, save_video_flag): # <-- 添加 save_video_flag
