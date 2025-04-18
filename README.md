@@ -21,7 +21,9 @@ pip install -r requirements.txt -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web
 
 ## use
 
-- model: yolov8
+- model: yolov8: pose seg cls detection 
+- model: paddleocr
+- model: caption, chatuniv
 
 ```shell
 nose
@@ -52,7 +54,7 @@ right_ankle
 ## train model
 
 -  虚拟环境搭建
-- 
+
 ```shell
 # 使用 venv (Python 内置)
 python -m venv yolo_cpu_env
@@ -343,6 +345,17 @@ docker cp yolov8x-seg.pt nuclio-nuclio-yolov8-segmentation:/opt/nuclio/models/
 sudo ncdu /var # 扫描指定目录
 ```
 
+- free disk 
+
+```shell
+# remove export file, free space
+docker exec -it  a2949a7ee8c8 bash
+rm -rf ./data/cache/export
+exit
+# 或
+chmod +x remove_export_file.sh
+./remove_export_file.sh
+```
 
 ## See
 
