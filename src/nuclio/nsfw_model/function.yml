@@ -1,0 +1,60 @@
+apiVersion: "nuclio.io/v1beta1"
+kind: "Function"
+metadata:
+  name: nsfw-video-hf-detector
+  namespace: nuclio # Or your preferred namespace
+  # Annotations can help manage Hugging Face cache if running multiple functions
+  # annotations:
+  #   nuclio.io/huggingface-cache-dir: /path/on/host/for/hf/cache # Mount a host dir
+spec:
+  description: "Detects NSFW content in videos using Hugging Face Falconsai/nsfw_image_detection"
+  runtime: "python:3.9" # Ensure compatibility with torch/transformers
+  handler: "main:handler"
+  eventTimeout: 300s # INCREASED TIMEOUT - Video processing takes time!
+
+  build:
+    path: . # Directory containing main.py, function.yaml, requirements.txt
+    baseImage: "python:3.9-slim" # Example base image
+    # Commands executed during the Docker image build
+    commands:
+      # Install system packages if needed (e.g., libGL for OpenCV headless)
+      - "apt-get update && apt-get install -y --no-install-recommends libgl1-mesa-glx libglib2.0-0"
+      # Install Python dependencies
+      - "pip install --no-cache-dir opencv-python numpy transformers torch Pillow -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+      # OPTIONAL: Pre-download model during build to avoid download on first run
+      # Requires adding transformers[torch] to requirements & modifying code slightly
+      # - "python -c \"from transformers import pipeline; pipeline('image-classification', model='Falconsai/nsfw_image_detection')\""
+    # Optional: Use directives for more complex build steps like setting ENV vars persistently for the build
+  env:
+    - name: HTTP_PROXY
+      value: "http://192.168.10.123:7890"
+    - name: HTTPS_PROXY
+      value: "http://192.168.10.123:7890" # 确保代理支持 HTTPS over HTTP tunnel
+    # 如果需要，添加 NO_PROXY
+    # - name: NO_PROXY
+    #   value: "localhost,127.0.0.1,.example.com" # 逗号分隔
+  triggers:
+    apiTrigger: # Renamed trigger for clarity
+      kind: http
+      # Define attributes for clearer access, e.g., a specific path
+#      attributes:
+#         port: 8080 # Default port, Nuclio maps this externally
+      attributes:
+  #      port: 8080 # 或者其他属性
+        # 添加这一行：设置最大请求体大小 (例如 500MB)
+        maxRequestBodySize: 5242880000
+
+  # Define reasonable resource limits
+  resources:
+    limits:
+      cpu: "2"        # Allow more CPU for processing
+      memory: "4Gi"   # Transformers models can be memory hungry
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+
+  # Platform configuration: Required if you want to USE a GPU
+  # Ensure your Nuclio cluster/node is configured with NVIDIA drivers & container runtime
+  # platform:
+  #   attributes:
+  #     nuclio.io/gpu-selector: "passthrough" # Example, depends on setup
