@@ -20,8 +20,8 @@ import json
 import traceback
 
 # --- Configuration ---
-DEFAULT_INPUT_DIR = '/Users/zg/Downloads/动作标签标注样例 2'
-DEFAULT_OUTPUT_DIR = "./json_annotations"  # Changed default output dir name
+DEFAULT_INPUT_DIR = '/Volumes/shared/数据标注/动作标签标注-0508/单人/单人-01'
+DEFAULT_OUTPUT_DIR = "/Volumes/shared/数据标注/动作标签标注-0508/单人/单人-01"  # Changed default output dir name
 
 XML_EXTENSION = '.xml'
 # VIDEO_EXTENSIONS are not strictly needed if we only pair XML with video names for output naming
