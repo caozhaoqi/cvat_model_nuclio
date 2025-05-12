@@ -20,8 +20,8 @@ import json
 import traceback
 
 # --- Configuration ---
-DEFAULT_INPUT_DIR = '/Volumes/shared/数据标注/动作标签标注-0508/单人/单人-01'
-DEFAULT_OUTPUT_DIR = "/Volumes/shared/数据标注/动作标签标注-0508/单人/单人-01"  # Changed default output dir name
+DEFAULT_INPUT_DIR = '/Volumes/shared/数据标注/动作标签标注-0508/表情/单人/单人复杂动作-03'
+DEFAULT_OUTPUT_DIR = "/Volumes/shared/数据标注/动作标签标注-0508/表情/单人/单人复杂动作-03"  # Changed default output dir name
 
 XML_EXTENSION = '.xml'
 # VIDEO_EXTENSIONS are not strictly needed if we only pair XML with video names for output naming
