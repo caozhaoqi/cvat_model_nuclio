@@ -27,7 +27,7 @@ log_file_path = os.path.join(LOG_DIR, LOG_FILE_NAME)
 
 # 配置根logger
 logger = logging.getLogger()
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 
 # 清除已存在的 handlers，避免重复添加
 if logger.hasHandlers():
@@ -197,7 +197,7 @@ if __name__ == "__main__":
     module_logger.info("=" * 30 + " 全局值翻译脚本开始执行 " + "=" * 30)
 
     # --- 文件路径配置 ---
-    json_input_filepath = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/可视化/json_annotations/人物_annotations.json"
+    json_input_filepath = "/Users/zg/Downloads/未命名文件夹_json_out/annotations_person_annotations.json"
     mapping_txt_filepath = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/可视化/动作标签标注-0508.txt"
     json_output_dir = "/Users/zg/PycharmProjects/CVAT_model_nuclio/src/可视化/json_annotations_translated/"
 
