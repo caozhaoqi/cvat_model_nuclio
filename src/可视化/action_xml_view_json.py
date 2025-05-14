@@ -51,8 +51,8 @@ stream_handler.setFormatter(stream_formatter)
 logger.addHandler(stream_handler)
 
 # --- Configuration ---
-DEFAULT_INPUT_DIR = '/Users/zg/Downloads/未命名文件夹 3'  # Keep your default
-DEFAULT_OUTPUT_DIR = "/Users/zg/Downloads/未命名文件夹_json_out"  # Suggest a distinct output default
+DEFAULT_INPUT_DIR = '/Volumes/shared/数据标注/动作标签标注-0508/交通工具/交通工具-13'  # Keep your default
+DEFAULT_OUTPUT_DIR = "/Volumes/shared/数据标注/动作标签标注-0508/交通工具/交通工具-13"  # Suggest a distinct output default
 
 XML_EXTENSION = '.xml'
 # VIDEO_EXTENSIONS are used for a more robust naming convention if a video exists.
