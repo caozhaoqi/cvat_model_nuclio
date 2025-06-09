@@ -4,19 +4,24 @@ kind: "NuclioFunction"
 metadata:
   name: "transnetv2-processor"
   namespace: "nuclio" # Or your Nuclio namespace
+  annotations:
+    # Increase the max body size for the HTTP trigger
+    # The value is in bytes. Example: 500MB = 500 * 1024 * 1024 bytes
+    nuclio.io/http-max-body-size: "524288000" # 500 MB
+    #
 spec:
   description: "TransNetV2 video scene detection service"
   runtime: "python:3.9" # Choose a Python version compatible with TensorFlow and other deps
   handler: "transnet_nuclio_handler:handler" # Points to the file and the handler function
-  eventTimeout: "1h" # Set a long timeout for potentially long video processing
+  eventTimeout: "2h" # Set a long timeout for potentially long video processing
 
   build:
     # You'll need to ensure all dependencies are installed.
     # This can be done by listing them in a requirements.txt and referencing it,
     # or by adding pip install commands here.
     commands:
-      - "pip install tensorflow numpy ffmpeg-python Pillow -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
-    # To include the TransNetV2 class and model weights:
+      - "pip install tensorflow numpy ffmpeg-python Pillow python-multipart Werkzeug -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+    # ...# To include the TransNetV2 class and model weights:
     # 1. Place transnet_nuclio_handler.py and the transnetv2-weights directory
     #    (and the original inference/transnetv2.py if you import from it directly)
     #    in the same directory.
@@ -43,5 +48,13 @@ spec:
   #   limits:
   #     cpu: "2"
   #     memory: "4Gi"
-    # For GPU support (if your Nuclio/Kubernetes setup supports it):
-    # nvidia.com/gpu: 1
+  # For GPU support (if your Nuclio/Kubernetes setup supports it):
+  # nvidia.com/gpu: 1
+
+  triggers:
+    default-http: # This name should match the trigger Nuclio creates or one you define.
+                  # If Nuclio creates a default trigger, its name is often 'default-http'.
+      kind: "http"
+      # numWorkers: 1 # You can also set numWorkers here if needed
+      attributes:
+        maxRequestBodySize: 524288000 # 500MB in bytes (same as annotation for consistency)
