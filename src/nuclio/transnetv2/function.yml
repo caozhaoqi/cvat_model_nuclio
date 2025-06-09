@@ -1,0 +1,47 @@
+# function.yaml (Example for Nuclio deployment)
+apiVersion: "nuclio.io/v1beta1"
+kind: "NuclioFunction"
+metadata:
+  name: "transnetv2-processor"
+  namespace: "nuclio" # Or your Nuclio namespace
+spec:
+  description: "TransNetV2 video scene detection service"
+  runtime: "python:3.9" # Choose a Python version compatible with TensorFlow and other deps
+  handler: "transnet_nuclio_handler:handler" # Points to the file and the handler function
+  eventTimeout: "1h" # Set a long timeout for potentially long video processing
+
+  build:
+    # You'll need to ensure all dependencies are installed.
+    # This can be done by listing them in a requirements.txt and referencing it,
+    # or by adding pip install commands here.
+    commands:
+      - "pip install tensorflow numpy ffmpeg-python Pillow -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+    # To include the TransNetV2 class and model weights:
+    # 1. Place transnet_nuclio_handler.py and the transnetv2-weights directory
+    #    (and the original inference/transnetv2.py if you import from it directly)
+    #    in the same directory.
+    # 2. Set the build context path to this directory.
+    # path: "." # if function.yaml is in the same directory as the handler and weights
+
+  # Environment variables for the function
+  env:
+    - name: MODEL_DIR_NUCLIO # Used by TransNetV2 class in the handler
+      value: "/opt/nuclio/transnetv2-weights" # Default path inside the container for model weights
+
+  # If your videos are on a shared volume accessible by Nuclio pods:
+  # volumes:
+  #   - volume:
+  #       name: video-data
+  #       persistentVolumeClaim:
+  #         claimName: my-pvc-with-videos # Example PVC name
+  #     volumeMount:
+  #       name: video-data
+  #       mountPath: /mnt/videos # Path inside the container where videos are accessible
+
+  # Resource allocation (adjust as needed, especially if using GPU)
+  # resources:
+  #   limits:
+  #     cpu: "2"
+  #     memory: "4Gi"
+    # For GPU support (if your Nuclio/Kubernetes setup supports it):
+    # nvidia.com/gpu: 1
