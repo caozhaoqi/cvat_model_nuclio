@@ -3,9 +3,9 @@
 """
 Time:     2025/6/9 (实际时间)
 Author:   ZhaoQi Cao(Clara) & Gemini Code Assist
-Version:  V 1.8 # Implement manual multipart parsing using Werkzeug
+Version:  V 2.1 # Changed self.logger.warning to self.logger.warn
 File:     main.py
-date:     2025/6/9 (实际日期)
+date:     2025/6/11 (实际日期)
 Describe: Nuclio handler for TransNetV2, supports video file upload.
 """
 import json
@@ -17,10 +17,9 @@ import traceback
 import tempfile
 import shutil
 import io
+import cgi # For cgi.FieldStorage fallback
 
-from werkzeug.datastructures import Headers  # For creating a Headers object
-from werkzeug.formparser import default_stream_factory, FormDataParser
-
+from werkzeug.formparser import FormDataParser
 
 # --- TransNetV2 Class Definition (ensure it's complete and correct) ---
 class TransNetV2:
@@ -30,15 +29,10 @@ class TransNetV2:
         else:
             class PrintLogger:
                 def info(self, msg, **kwargs): print(f"INFO: {msg}")
-
                 def error(self, msg, **kwargs): print(f"ERROR: {msg}")
-
                 def warn(self, msg, **kwargs): print(f"WARN: {msg}")
-
-                def warning(self, msg, **kwargs): print(f"WARNING: {msg}")
-
+                def warning(self, msg, **kwargs): print(f"WARNING: {msg}") # Keep for compatibility if PrintLogger is used elsewhere
                 def debug(self, msg, **kwargs): print(f"DEBUG: {msg}")
-
             self.logger = PrintLogger()
             if context and hasattr(context, 'logger'):
                 self.logger.warn("[TransNetV2 Nuclio] context.logger was not standard, using fallback print logger.")
@@ -101,14 +95,11 @@ class TransNetV2:
             predictions.append((single_frame_pred.numpy()[0, 25:75, 0],
                                 all_frames_pred.numpy()[0, 25:75, 0]))
             processed_frames_count = min(len(predictions) * 50, len(frames))
-            if isinstance(self.logger, print):
-                print(f"\r[TransNetV2 Nuclio] Processing video frames {processed_frames_count}/{len(frames)}", end="")
-            else:
-                self.logger.info(f"[TransNetV2 Nuclio] Processing video frames {processed_frames_count}/{len(frames)}")
-        if len(frames) > 0 and isinstance(self.logger, print): print("")
+            self.logger.info(f"[TransNetV2 Nuclio] Processing video frames {processed_frames_count}/{len(frames)}")
+
 
         if not predictions:
-            self.logger.warning(
+            self.logger.warn( # Changed from warning to warn
                 f"[TransNetV2 Nuclio WARNING] No predictions generated for video of length {len(frames)}. Returning zeros.")
             return np.zeros((len(frames),), dtype=np.float32), np.zeros((len(frames),), dtype=np.float32)
 
@@ -139,7 +130,7 @@ class TransNetV2:
                     f"[TransNetV2 Nuclio ERROR] ffmpeg failed for {os.path.basename(video_fn)} (code {process.returncode}): {err_msg}")
                 return np.array([]), np.array([]), np.array([])
             if err_bytes:
-                self.logger.warning(
+                self.logger.warn( # Changed from warning to warn
                     f"[TransNetV2 Nuclio WARNING] ffmpeg stderr for {os.path.basename(video_fn)}:\n{err_bytes.decode(errors='ignore')}")
             if not video_stream:
                 self.logger.error(
@@ -210,7 +201,6 @@ def handler(context, event):
     context.logger.info(f"Event ID: {event.id if hasattr(event, 'id') else 'N/A'}")
     context.logger.info(f"Event Method: {event.method if hasattr(event, 'method') else 'N/A'}")
     context.logger.info(f"Event Path: {event.path if hasattr(event, 'path') else 'N/A'}")
-    context.logger.info(f"Event dir(): {dir(event)}")
 
     if hasattr(event, 'headers'):
         context.logger.info(f"Event Headers (event.headers): {event.headers}")
@@ -258,47 +248,124 @@ def handler(context, event):
             context.logger.info(
                 "event.fields did not yield video_data or was empty. Attempting manual multipart parsing of event.body with Werkzeug.")
             try:
-                body_file = io.BytesIO(event.body)
+                context.logger.info(f"Length of event.body before creating BytesIO for Werkzeug: {len(event.body)}")
+                body_file_werkzeug = io.BytesIO(event.body)
 
-                # Werkzeug's FormParser needs headers and content length
-                # event.headers is a dict from Nuclio, convert to Werkzeug Headers
-                werkzeug_headers = Headers(event.headers)
-                content_length = int(event.headers.get('Content-Length', 0))
+                if hasattr(body_file_werkzeug, 'read') and hasattr(body_file_werkzeug, 'seek'):
+                    try:
+                        pos_before_diag = body_file_werkzeug.tell()
+                        chunk_diag = body_file_werkzeug.read(256)
+                        pos_after_diag = body_file_werkzeug.tell()
+                        context.logger.info(f"Werkzeug: Diagnostic read from body_file_werkzeug (first 256 bytes): {chunk_diag!r}")
+                        context.logger.info(f"Werkzeug: body_file_werkzeug position before diagnostic read: {pos_before_diag}, after: {pos_after_diag}")
+                        body_file_werkzeug.seek(0)
+                        context.logger.info(f"Werkzeug: body_file_werkzeug position after seek(0): {body_file_werkzeug.tell()}")
+                    except Exception as e_diag_read:
+                        context.logger.error(f"Werkzeug: Diagnostic read/seek on body_file_werkzeug failed: {e_diag_read}")
 
-                parser = FormDataParser()
-                # default_stream_factory stores data in memory or temp files based on size
-                stream, form_data, files_from_parser = parser.parse(
-                    body_file,
-                    werkzeug_headers.get('Content-Type'),  # Get boundary from Content-Type
-                    content_length
+                mimetype_werkzeug = event.content_type
+                content_length_str_werkzeug = event.headers.get('Content-Length')
+
+                if not mimetype_werkzeug:
+                    context.logger.error("Werkzeug: mimetype (event.content_type) is missing or empty!")
+                    raise ValueError("Missing Content-Type for Werkzeug parser")
+
+                if not content_length_str_werkzeug:
+                    context.logger.error("Werkzeug: Content-Length header is missing!")
+                    raise ValueError("Missing Content-Length for Werkzeug parser")
+                else:
+                    try:
+                        content_length_werkzeug = int(content_length_str_werkzeug)
+                    except ValueError:
+                        context.logger.error(f"Werkzeug: Could not parse Content-Length '{content_length_str_werkzeug}' to int.")
+                        raise ValueError("Invalid Content-Length for Werkzeug parser")
+
+                context.logger.info(f"Werkzeug: Preparing to parse. Mimetype: '{mimetype_werkzeug}', Content-Length: {content_length_werkzeug}, Body stream type: {type(body_file_werkzeug)}, body_file_werkzeug pos: {body_file_werkzeug.tell()}")
+
+                parser_werkzeug = FormDataParser(silent=False)
+                _stream, form_data_werkzeug, files_werkzeug = parser_werkzeug.parse(
+                    body_file_werkzeug,
+                    mimetype_werkzeug,
+                    content_length_werkzeug
                 )
 
-                context.logger.info(f"Werkzeug parsed form_data: {list(form_data.keys())}")
-                context.logger.info(f"Werkzeug parsed files: {list(files_from_parser.keys())}")
+                context.logger.info(f"Werkzeug parsed form_data keys: {list(form_data_werkzeug.keys())}")
+                context.logger.info(f"Werkzeug parsed files keys: {list(files_werkzeug.keys())}")
 
-                if 'info' in form_data:
-                    info_field_value = form_data['info']  # Werkzeug returns string directly for form fields
+                if 'info' in form_data_werkzeug:
+                    info_field_value = form_data_werkzeug.get('info')
                     if info_field_value:
                         context.logger.info(f"Extracted 'info' field via Werkzeug: {info_field_value}")
 
-                if 'video_file' in files_from_parser:
-                    # files_from_parser gives FileStorage objects
-                    file_storage_item = files_from_parser['video_file']
-                    video_data = file_storage_item.read()  # Read content from FileStorage
-                    original_filename = file_storage_item.filename  # Get filename
-
-                    context.logger.info(
-                        f"Extracted '{original_filename}' ({len(video_data)} bytes) using Werkzeug.")
+                if 'video_file' in files_werkzeug:
+                    file_storage_item = files_werkzeug.get('video_file')
+                    if file_storage_item:
+                        video_data = file_storage_item.read()
+                        original_filename = file_storage_item.filename
+                        context.logger.info(
+                            f"Extracted '{original_filename}' ({len(video_data)} bytes) using Werkzeug.")
+                    else:
+                        context.logger.warn("'video_file' key present but item is None in files parsed by Werkzeug.")
                 else:
                     context.logger.warn("'video_file' not found in files parsed by Werkzeug.")
 
-            except Exception as e_werkzeug_parse:  # Catch generic exceptions from Werkzeug parsing
-                context.logger.error(f"Error during manual multipart parsing with Werkzeug: {e_werkzeug_parse}")
-                context.logger.error(f"Traceback: {traceback.format_exc()}")
-                # Log Content-Type again for debugging Werkzeug issues
-                context.logger.error(f"Content-Type for Werkzeug was: {event.content_type}")
+            except Exception as e_werkzeug_parse:
+                context.logger.error(f"Error during manual multipart parsing with Werkzeug: {str(e_werkzeug_parse)}")
+                context.logger.error(f"Traceback for Werkzeug: {traceback.format_exc()}")
+                context.logger.error(f"Mimetype for Werkzeug during error: {event.content_type}")
                 context.logger.error(
-                    f"Content-Length for Werkzeug was: {event.headers.get('Content-Length', 'Not Found')}")
+                    f"Content-Length for Werkzeug during error: {event.headers.get('Content-Length', 'Not Found')}")
+
+        # Fallback to cgi.FieldStorage if Werkzeug didn't get video_data
+        if not video_data and isinstance(event.body, bytes) and event.content_type and 'multipart/form-data' in event.content_type:
+            context.logger.info("Werkzeug failed or did not find video_data. Attempting with cgi.FieldStorage as a diagnostic.")
+            try:
+                context.logger.info(f"Length of event.body before creating BytesIO for CGI: {len(event.body)}")
+                body_file_cgi = io.BytesIO(event.body)
+                body_file_cgi.seek(0)
+
+                cgi_headers = {
+                    'content-type': event.content_type,
+                    'content-length': str(len(event.body))
+                }
+                environ_cgi = {'REQUEST_METHOD': 'POST',
+                               'CONTENT_TYPE': event.content_type,
+                               'CONTENT_LENGTH': str(len(event.body))}
+
+
+                context.logger.info(f"CGI: Preparing to parse. Headers: {cgi_headers}, Environ subset: {environ_cgi}, body_file_cgi pos: {body_file_cgi.tell()}")
+
+                fs = cgi.FieldStorage(fp=body_file_cgi, headers=cgi_headers, environ=environ_cgi)
+
+                context.logger.info(f"cgi.FieldStorage parsed keys: {list(fs.keys())}")
+
+                if 'info' in fs:
+                    info_val_cgi = fs.getvalue('info')
+                    context.logger.info(f"cgi.FieldStorage: 'info' field value: {info_val_cgi}")
+                    if not info_field_value:
+                        info_field_value = info_val_cgi
+
+
+                if 'video_file' in fs:
+                    video_file_item_cgi = fs['video_file']
+                    if isinstance(video_file_item_cgi, list):
+                        video_file_item_cgi = video_file_item_cgi[0]
+
+                    if hasattr(video_file_item_cgi, 'filename') and video_file_item_cgi.filename:
+                        original_filename_cgi = video_file_item_cgi.filename
+                        video_data_cgi = video_file_item_cgi.file.read()
+                        context.logger.info(
+                            f"Extracted '{original_filename_cgi}' ({len(video_data_cgi)} bytes) using cgi.FieldStorage.")
+                        video_data = video_data_cgi
+                        original_filename = original_filename_cgi
+                    else:
+                        context.logger.warn("cgi.FieldStorage: 'video_file' item found but no filename or data could be read properly.")
+                else:
+                    context.logger.warn("'video_file' not found by cgi.FieldStorage.")
+
+            except Exception as e_cgi:
+                context.logger.error(f"Error during cgi.FieldStorage parsing: {str(e_cgi)}")
+                context.logger.error(f"Traceback for CGI: {traceback.format_exc()}")
 
 
         elif not video_data:
@@ -311,8 +378,10 @@ def handler(context, event):
                 log_limit = 256
                 context.logger.warn(
                     f"Final check: Raw event.body (first {min(body_len, log_limit)} of {body_len} bytes): {event.body[:log_limit]!r}")
+            elif event.body is not None:
+                context.logger.warn(f"Final check: event.body is of type {type(event.body)}. Value (first 200 chars): {str(event.body)[:200]}")
             else:
-                context.logger.warn(f"Final check: event.body is of type {type(event.body)}.")
+                context.logger.warn("Final check: event.body is None.")
 
             context.logger.error("Critical: Failed to extract 'video_file' data after trying all available methods.")
             return context.Response(
@@ -329,6 +398,7 @@ def handler(context, event):
         temp_video_filename = f"{safe_basename}{file_ext}"
         if not safe_basename:
             temp_video_filename = f"uploaded_video{file_ext}"
+
         temp_video_path = os.path.join(temp_dir, temp_video_filename)
 
         with open(temp_video_path, 'wb') as f:
@@ -378,9 +448,13 @@ def handler(context, event):
                 context.logger.info(f"Cleaned up temporary directory: {temp_dir}")
             except Exception as e_clean:
                 context.logger.error(f"Error cleaning up temporary directory {temp_dir}: {e_clean}")
-        elif temp_video_path and os.path.exists(temp_video_path):
+        elif temp_video_path and os.path.exists(temp_video_path): # This case might be redundant if temp_dir is always created
             try:
-                os.remove(temp_video_path)
-                context.logger.info(f"Cleaned up temporary file: {temp_video_path}")
+                # Ensure temp_video_path is within temp_dir before attempting separate removal
+                # However, if temp_dir was not created but temp_video_path was (unlikely with current logic),
+                # this could be a fallback. Given current logic, rmtree on temp_dir should suffice.
+                if not (temp_dir and temp_video_path.startswith(os.path.realpath(temp_dir))):
+                    os.remove(temp_video_path)
+                    context.logger.info(f"Cleaned up temporary file (outside temp_dir logic): {temp_video_path}")
             except Exception as e_clean_file:
                 context.logger.error(f"Error cleaning up temporary file {temp_video_path}: {e_clean_file}")

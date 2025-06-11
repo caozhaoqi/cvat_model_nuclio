@@ -20,6 +20,8 @@ spec:
     # This can be done by listing them in a requirements.txt and referencing it,
     # or by adding pip install commands here.
     commands:
+      - "apt-get update -y"
+      - "apt-get install -y ffmpeg"
       - "pip install tensorflow numpy ffmpeg-python Pillow python-multipart Werkzeug -i https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
     # ...# To include the TransNetV2 class and model weights:
     # 1. Place transnet_nuclio_handler.py and the transnetv2-weights directory
@@ -27,6 +29,12 @@ spec:
     #    in the same directory.
     # 2. Set the build context path to this directory.
     # path: "." # if function.yaml is in the same directory as the handler and weights
+    directives:
+       preCopy: # Example: Setting proxy ENV vars before pip/apt commands
+         - kind: ENV
+           value: http_proxy="http://192.168.10.123:7890"
+         - kind: ENV
+           value: https_proxy="http://192.168.10.123:7890"
 
   # Environment variables for the function
   env:
@@ -53,7 +61,7 @@ spec:
 
   triggers:
     default-http: # This name should match the trigger Nuclio creates or one you define.
-                  # If Nuclio creates a default trigger, its name is often 'default-http'.
+      # If Nuclio creates a default trigger, its name is often 'default-http'.
       kind: "http"
       # numWorkers: 1 # You can also set numWorkers here if needed
       attributes:
